@@ -86,11 +86,11 @@ func TestCompilerUsesInjectedCapabilities(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer rt.Stop(context.Background())
-			if _, err := rt.App.Compile(context.Background(), "package main\nfunc Answer() int{return 1}"); !errors.Is(err, rejected) {
+			if _, err := rt.App().Compile(context.Background(), "package main\nfunc Answer() int{return 1}"); !errors.Is(err, rejected) {
 				t.Fatalf("injected %s not used: %v", tt.id, err)
 			}
 			if tt.id != "profiler" {
-				if _, err := rt.App.GenerateABI(context.Background(), "package main\nfunc Answer() int{return 1}"); !errors.Is(err, rejected) {
+				if _, err := rt.App().GenerateABI(context.Background(), "package main\nfunc Answer() int{return 1}"); !errors.Is(err, rejected) {
 					t.Fatalf("GenerateABI bypassed %s: %v", tt.id, err)
 				}
 			}
@@ -106,7 +106,7 @@ func TestInjectorChangesArtifactAndCache(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer original.Stop(context.Background())
-	first, err := original.App.Compile(context.Background(), source)
+	first, err := original.App().Compile(context.Background(), source)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -116,18 +116,18 @@ func TestInjectorChangesArtifactAndCache(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer modified.Stop(context.Background())
-	second, err := modified.App.Compile(context.Background(), source)
+	second, err := modified.App().Compile(context.Background(), source)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if first.SourceHash == second.SourceHash || first.ExecutablePath == second.ExecutablePath {
 		t.Fatal("different instrumentation reused cached artifact")
 	}
-	address, err := modified.App.Deploy(context.Background(), capdeployment.DeploymentRequest{Artifact: second, Input: capdeployment.DeploymentInput{ChainID: "test-chain", Sender: "alice"}})
+	address, err := modified.App().Deploy(context.Background(), capdeployment.DeploymentRequest{Artifact: second, Input: capdeployment.DeploymentInput{ChainID: "test-chain", Sender: "alice"}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	data, err := modified.App.Execute(context.Background(), capexecution.ExecutionRequest{Address: address, Function: "Answer"})
+	data, err := modified.App().Execute(context.Background(), capexecution.ExecutionRequest{Address: address, Function: "Answer"})
 	if err != nil || string(data.Data) != "2" {
 		t.Fatalf("%s %v", data.Data, err)
 	}
@@ -141,18 +141,18 @@ func TestInjectedMetersAreIndependent(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer rt.Stop(context.Background())
-	c, err := rt.App.Compile(context.Background(), "package main\nfunc Answer() int{return 1}")
+	c, err := rt.App().Compile(context.Background(), "package main\nfunc Answer() int{return 1}")
 	if err != nil {
 		t.Fatal(err)
 	}
-	a, err := rt.App.Deploy(context.Background(), capdeployment.DeploymentRequest{Artifact: c, Input: capdeployment.DeploymentInput{ChainID: "test-chain", Sender: "alice"}})
+	a, err := rt.App().Deploy(context.Background(), capdeployment.DeploymentRequest{Artifact: c, Input: capdeployment.DeploymentInput{ChainID: "test-chain", Sender: "alice"}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	var wg sync.WaitGroup
 	for range 4 {
 		wg.Go(func() {
-			if _, err := rt.App.Execute(context.Background(), capexecution.ExecutionRequest{Address: a, Function: "Answer"}); err != nil {
+			if _, err := rt.App().Execute(context.Background(), capexecution.ExecutionRequest{Address: a, Function: "Answer"}); err != nil {
 				t.Error(err)
 			}
 		})
@@ -398,15 +398,15 @@ func TestMeterFactoryStartsBeforeUse(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer rt.Stop(context.Background())
-	c, err := rt.App.Compile(context.Background(), "package main\nfunc Answer()int{return 1}")
+	c, err := rt.App().Compile(context.Background(), "package main\nfunc Answer()int{return 1}")
 	if err != nil {
 		t.Fatal(err)
 	}
-	a, err := rt.App.Deploy(context.Background(), capdeployment.DeploymentRequest{Artifact: c, Input: capdeployment.DeploymentInput{ChainID: "test-chain", Sender: "alice"}})
+	a, err := rt.App().Deploy(context.Background(), capdeployment.DeploymentRequest{Artifact: c, Input: capdeployment.DeploymentInput{ChainID: "test-chain", Sender: "alice"}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := rt.App.Execute(context.Background(), capexecution.ExecutionRequest{Address: a, Function: "Answer"}); err != nil {
+	if _, err := rt.App().Execute(context.Background(), capexecution.ExecutionRequest{Address: a, Function: "Answer"}); err != nil {
 		t.Fatal(err)
 	}
 }

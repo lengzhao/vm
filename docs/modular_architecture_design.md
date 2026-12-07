@@ -1,6 +1,6 @@
 # 模块化架构
 
-2026-12-07 起以插件优先架构为准：公共契约在 cap，实现在 plugins，assembly 管理装配；不使用 internal 实现层，也不保留 core、compat 或 engine 别名。根入口为显式配置的 vm.Open，业务门面为 Runtime.App。
+2026-12-07 起以插件优先架构为准：公共契约在 cap，实现在 plugins，assembly 管理装配；不使用 internal 实现层，也不保留 core、compat 或 engine 别名。根入口为显式配置的 vm.Open，业务门面为 Runtime.App()。
 
 - [当前架构](architecture.md)
 - [插件契约、扩展与配置](plugins.md)

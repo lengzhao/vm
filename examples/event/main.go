@@ -25,17 +25,17 @@ func run() error {
 		return err
 	}
 	defer rt.Stop(context.Background())
-	code, err := rt.App.Compile(ctx, `package main
+	code, err := rt.App().Compile(ctx, `package main
 import "github.com/lengzhao/vm/contractapi"
 func Emit(){contractapi.Log("created","value",1)}`)
 	if err != nil {
 		return err
 	}
-	address, err := rt.App.Deploy(ctx, deployment.DeploymentRequest{Artifact: code, Input: deployment.DeploymentInput{ChainID: "example", Sender: "alice"}})
+	address, err := rt.App().Deploy(ctx, deployment.DeploymentRequest{Artifact: code, Input: deployment.DeploymentInput{ChainID: "example", Sender: "alice"}})
 	if err != nil {
 		return err
 	}
-	out, err := rt.App.Execute(ctx, execution.ExecutionRequest{Address: address, Function: "Emit", Args: nil})
+	out, err := rt.App().Execute(ctx, execution.ExecutionRequest{Address: address, Function: "Emit", Args: nil})
 	if err != nil {
 		return err
 	}

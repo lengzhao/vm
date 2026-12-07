@@ -38,15 +38,15 @@ func main() {
 	}
 }
 func run(rt *assembly.Runtime) error {
-	c, err := rt.App.Compile(context.Background(), "package main\nfunc Add(a,b int)int{return a+b}")
+	c, err := rt.App().Compile(context.Background(), "package main\nfunc Add(a,b int)int{return a+b}")
 	if err != nil {
 		return err
 	}
-	a, err := rt.App.Deploy(context.Background(), capdeployment.DeploymentRequest{Artifact: c, Input: capdeployment.DeploymentInput{ChainID: "test-chain", Sender: "alice"}})
+	a, err := rt.App().Deploy(context.Background(), capdeployment.DeploymentRequest{Artifact: c, Input: capdeployment.DeploymentInput{ChainID: "test-chain", Sender: "alice"}})
 	if err != nil {
 		return err
 	}
-	result, err := rt.App.Execute(context.Background(), capexecution.ExecutionRequest{Address: a, Function: "Add", Args: []any{2, 3}})
+	result, err := rt.App().Execute(context.Background(), capexecution.ExecutionRequest{Address: a, Function: "Add", Args: []any{2, 3}})
 	if err != nil {
 		return err
 	}

@@ -29,14 +29,14 @@ func main() {
     }))
     if err != nil { log.Fatal(err) }
     defer rt.Stop(context.Background())
-    artifact, err := rt.App.Compile(ctx, "package main\nfunc Add(a, b int) int { return a+b }")
+    artifact, err := rt.App().Compile(ctx, "package main\nfunc Add(a, b int) int { return a+b }")
     if err != nil { log.Fatal(err) }
-    address, err := rt.App.Deploy(ctx, capdeployment.DeploymentRequest{
+    address, err := rt.App().Deploy(ctx, capdeployment.DeploymentRequest{
         Artifact: artifact,
         Input: capdeployment.DeploymentInput{ChainID: "demo", Sender: caphost.Address("alice")},
     })
     if err != nil { log.Fatal(err) }
-    result, err := rt.App.Execute(ctx, capexecution.ExecutionRequest{
+    result, err := rt.App().Execute(ctx, capexecution.ExecutionRequest{
         Address: address, Function: "Add", Args: []any{10, 20},
     })
     if err != nil { log.Fatal(err) }
@@ -44,7 +44,7 @@ func main() {
 }
 ```
 
-`vm.Open(ctx, assembly.Config)` 返回 `*assembly.Runtime`；根包与 assembly 不隐式注册插件。可导入 `plugins/all`，也可只导入所需实现。默认图根 ID 为 `vm`，门面是 `Runtime.App`（`cap/app.App`）。单能力根使用 `assembly.BuildAs[T]`。
+`vm.Open(ctx, assembly.Config)` 返回 `vm.Runtime` 接口（`App()` 和 `Stop(ctx)`）；装配诊断可通过 `assembly.Build` 获取具体类型；根包与 assembly 不隐式注册插件。可导入 `plugins/all`，也可只导入所需实现。默认图根 ID 为 `vm`，门面是 `Runtime.App()`（`cap/app.App`）。单能力根使用 `assembly.BuildAs[T]`。
 
 编译返回不含地址的 `cap/artifact.Artifact`；部署显式接收域输入，不修改编译产物。`cap/contract.Contract` 将代码与地址、部署记录绑定。执行结果自包含 Data、Events、GasConsumed，调用方应保存本次结果。
 

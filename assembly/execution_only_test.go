@@ -40,7 +40,7 @@ func TestExecutionOnlyGraphHasNoBuildDependencies(t *testing.T) {
 	if err != nil || string(out.Data) != "42" {
 		t.Fatal(out, err)
 	}
-	if rt.App != nil {
+	if rt.App() != nil {
 		t.Fatal("execution root unexpectedly requires application facade")
 	}
 }

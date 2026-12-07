@@ -26,19 +26,19 @@ func TestPersistentStateRealTransactionsBatchAndReopen(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { rt.Stop(ctx) }()
-	c, err := rt.App.Compile(ctx, batchContract)
+	c, err := rt.App().Compile(ctx, batchContract)
 	if err != nil {
 		t.Fatal(err)
 	}
-	a, err := rt.App.Deploy(ctx, capdeployment.DeploymentRequest{Artifact: c, Input: capdeployment.DeploymentInput{ChainID: "persist", Sender: "test"}})
+	a, err := rt.App().Deploy(ctx, capdeployment.DeploymentRequest{Artifact: c, Input: capdeployment.DeploymentInput{ChainID: "persist", Sender: "test"}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := rt.App.Deploy(ctx, capdeployment.DeploymentRequest{Artifact: c, Input: capdeployment.DeploymentInput{ChainID: "persist", Sender: "test", Nonce: 1}})
+	b, err := rt.App().Deploy(ctx, capdeployment.DeploymentRequest{Artifact: c, Input: capdeployment.DeploymentInput{ChainID: "persist", Sender: "test", Nonce: 1}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	batch := rt.App.(capbatch.BatchExecutor)
+	batch := rt.App().(capbatch.BatchExecutor)
 	items, err := batch.ExecuteBatch(ctx, []capexecution.ExecutionRequest{{Address: a, Function: "Inc"}, {Address: a, Function: "Inc"}, {Address: a, Function: "Child", Args: []any{b}}, {Address: a, Function: "ChildFail", Args: []any{b}}, {Address: a, Function: "OOG", CallContext: &caphost.CallContext{GasLimit: caphost.Uint64Ptr(40)}}, {Address: a, Function: "Fail"}})
 	if err != nil || len(items) != 6 {
 		t.Fatal(items, err)
@@ -53,7 +53,7 @@ func TestPersistentStateRealTransactionsBatchAndReopen(t *testing.T) {
 			t.Fatal(items[i])
 		}
 	}
-	if _, err := rt.App.EstimateGas(ctx, a, "Inc", &capexecution.EstimateOptions{DryRun: true}); err != nil {
+	if _, err := rt.App().EstimateGas(ctx, a, "Inc", &capexecution.EstimateOptions{DryRun: true}); err != nil {
 		t.Fatal(err)
 	}
 	if err := rt.Stop(ctx); err != nil {
@@ -64,7 +64,7 @@ func TestPersistentStateRealTransactionsBatchAndReopen(t *testing.T) {
 		t.Fatal(err)
 	}
 	for addr, want := range map[string]string{a: `"2"`, b: `"1"`} {
-		r, e := rt.App.Execute(ctx, capexecution.ExecutionRequest{Address: addr, Function: "Read"})
+		r, e := rt.App().Execute(ctx, capexecution.ExecutionRequest{Address: addr, Function: "Read"})
 		if e != nil || string(r.Data) != want {
 			t.Fatal(r, e)
 		}
@@ -112,7 +112,7 @@ func TestPersistentPresetLifecycle(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	if _, ok := rt.App.(capbatch.BatchExecutor); !ok {
+	if _, ok := rt.App().(capbatch.BatchExecutor); !ok {
 		t.Fatal("batch capability missing")
 	}
 	if e = rt.Stop(context.Background()); e != nil {

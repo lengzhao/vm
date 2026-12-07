@@ -25,19 +25,19 @@ func run() error {
 		return err
 	}
 	defer rt.Stop(context.Background())
-	code, err := rt.App.Compile(ctx, "package main\nfunc Add(a,b int)int{return a+b}")
+	code, err := rt.App().Compile(ctx, "package main\nfunc Add(a,b int)int{return a+b}")
 	if err != nil {
 		return err
 	}
-	address, err := rt.App.Deploy(ctx, deployment.DeploymentRequest{Artifact: code, Input: deployment.DeploymentInput{ChainID: "example", Sender: "alice"}})
+	address, err := rt.App().Deploy(ctx, deployment.DeploymentRequest{Artifact: code, Input: deployment.DeploymentInput{ChainID: "example", Sender: "alice"}})
 	if err != nil {
 		return err
 	}
-	out, err := rt.App.Execute(ctx, execution.ExecutionRequest{Address: address, Function: "Add", Args: []any{2, 3}})
+	out, err := rt.App().Execute(ctx, execution.ExecutionRequest{Address: address, Function: "Add", Args: []any{2, 3}})
 	if err != nil {
 		return err
 	}
-	estimate, err := rt.App.EstimateGas(ctx, address, "Add", nil)
+	estimate, err := rt.App().EstimateGas(ctx, address, "Add", nil)
 	if err != nil {
 		return err
 	}

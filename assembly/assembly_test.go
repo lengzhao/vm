@@ -34,15 +34,15 @@ func TestDefaultPipeline(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer rt.Stop(context.Background())
-	c, err := rt.App.Compile(context.Background(), "package main\nfunc Add(a,b int) int { return a+b }")
+	c, err := rt.App().Compile(context.Background(), "package main\nfunc Add(a,b int) int { return a+b }")
 	if err != nil {
 		t.Fatal(err)
 	}
-	address, err := rt.App.Deploy(context.Background(), capdeployment.DeploymentRequest{Artifact: c, Input: capdeployment.DeploymentInput{ChainID: "test-chain", Sender: "alice"}})
+	address, err := rt.App().Deploy(context.Background(), capdeployment.DeploymentRequest{Artifact: c, Input: capdeployment.DeploymentInput{ChainID: "test-chain", Sender: "alice"}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	data, err := rt.App.Execute(context.Background(), capexecution.ExecutionRequest{Address: address, Function: "Add", Args: []any{2, 3}})
+	data, err := rt.App().Execute(context.Background(), capexecution.ExecutionRequest{Address: address, Function: "Add", Args: []any{2, 3}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -59,15 +59,15 @@ func TestReplaceRunner(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer rt.Stop(context.Background())
-	c, err := rt.App.Compile(context.Background(), "package main\nfunc Answer() int {return 1}")
+	c, err := rt.App().Compile(context.Background(), "package main\nfunc Answer() int {return 1}")
 	if err != nil {
 		t.Fatal(err)
 	}
-	a, err := rt.App.Deploy(context.Background(), capdeployment.DeploymentRequest{Artifact: c, Input: capdeployment.DeploymentInput{ChainID: "test-chain", Sender: "alice"}})
+	a, err := rt.App().Deploy(context.Background(), capdeployment.DeploymentRequest{Artifact: c, Input: capdeployment.DeploymentInput{ChainID: "test-chain", Sender: "alice"}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := rt.App.Execute(context.Background(), capexecution.ExecutionRequest{Address: a, Function: "Answer"})
+	got, err := rt.App().Execute(context.Background(), capexecution.ExecutionRequest{Address: a, Function: "Answer"})
 	if err != nil || string(got.Data) != "42" {
 		t.Fatalf("%s %v", got.Data, err)
 	}
@@ -121,15 +121,15 @@ func TestDefaultPresetLoads(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer rt.Stop(context.Background())
-	c, err := rt.App.Compile(context.Background(), "package main\nfunc Add(a,b int)int{return a+b}")
+	c, err := rt.App().Compile(context.Background(), "package main\nfunc Add(a,b int)int{return a+b}")
 	if err != nil {
 		t.Fatal(err)
 	}
-	a, err := rt.App.Deploy(context.Background(), capdeployment.DeploymentRequest{Artifact: c, Input: capdeployment.DeploymentInput{ChainID: "test-chain", Sender: "alice"}})
+	a, err := rt.App().Deploy(context.Background(), capdeployment.DeploymentRequest{Artifact: c, Input: capdeployment.DeploymentInput{ChainID: "test-chain", Sender: "alice"}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := rt.App.Execute(context.Background(), capexecution.ExecutionRequest{Address: a, Function: "Add", Args: []any{2, 3}})
+	out, err := rt.App().Execute(context.Background(), capexecution.ExecutionRequest{Address: a, Function: "Add", Args: []any{2, 3}})
 	if err != nil {
 		t.Fatal(err)
 	}

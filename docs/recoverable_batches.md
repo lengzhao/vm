@@ -19,10 +19,10 @@ app:
   deps: {app: vm, batch: batch}
 ```
 
-导入 cap/batch，别名 capbatch；rt.App 来自完整恢复预设。
+导入 cap/batch，别名 capbatch；rt.App() 来自完整恢复预设。
 
 ```go
-batch, ok := rt.App.(capbatch.RecoverableBatchExecutor)
+batch, ok := rt.App().(capbatch.RecoverableBatchExecutor)
 if !ok { return fmt.Errorf("recoverable batches not configured") }
 items, err := batch.ExecuteRecoverableBatch(ctx, capbatch.RecoverableBatchRequest{
     ID: "chain-1/block-100",

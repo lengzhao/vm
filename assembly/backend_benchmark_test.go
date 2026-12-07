@@ -53,7 +53,7 @@ func BenchmarkBackend(b *testing.B) {
 			}
 			defer rt.Stop(ctx)
 			start := time.Now()
-			c, err := rt.App.Compile(ctx, backendBenchmarkSource)
+			c, err := rt.App().Compile(ctx, backendBenchmarkSource)
 			buildMS := float64(time.Since(start)) / float64(time.Millisecond)
 			if err != nil {
 				b.Fatal(err)
@@ -63,7 +63,7 @@ func BenchmarkBackend(b *testing.B) {
 				b.Fatal(err)
 			}
 			deploy := func(n uint64) string {
-				a, err := rt.App.Deploy(ctx, capdeployment.DeploymentRequest{Artifact: c, Input: capdeployment.DeploymentInput{ChainID: "bench", Sender: "test", Nonce: n}})
+				a, err := rt.App().Deploy(ctx, capdeployment.DeploymentRequest{Artifact: c, Input: capdeployment.DeploymentInput{ChainID: "bench", Sender: "test", Nonce: n}})
 				if err != nil {
 					b.Fatal(err)
 				}
@@ -78,13 +78,13 @@ func BenchmarkBackend(b *testing.B) {
 				b.Run(test.name, func(b *testing.B) {
 					req := capexecution.ExecutionRequest{Address: a, Function: test.fn, Args: test.args}
 					// Warm the host runtime/toolchain and validate before timing fresh guest calls.
-					if _, err := rt.App.Execute(ctx, req); err != nil {
+					if _, err := rt.App().Execute(ctx, req); err != nil {
 						b.Fatal(err)
 					}
 					b.ReportAllocs()
 					b.ResetTimer()
 					for i := 0; i < b.N; i++ {
-						if _, err := rt.App.Execute(ctx, req); err != nil {
+						if _, err := rt.App().Execute(ctx, req); err != nil {
 							b.Fatal(err)
 						}
 					}

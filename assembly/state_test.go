@@ -41,15 +41,15 @@ func TestEngineAcceptsBeginOnlyStatePlugin(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer rt.Stop(ctx)
-	c, err := rt.App.Compile(ctx, `package main;import "github.com/lengzhao/vm/contractapi";func F()error{return contractapi.DefaultObject().Set("x",[]byte("y"))}`)
+	c, err := rt.App().Compile(ctx, `package main;import "github.com/lengzhao/vm/contractapi";func F()error{return contractapi.DefaultObject().Set("x",[]byte("y"))}`)
 	if err != nil {
 		t.Fatal(err)
 	}
-	address, err := rt.App.Deploy(ctx, capdeployment.DeploymentRequest{Artifact: c, Input: capdeployment.DeploymentInput{ChainID: "test", Sender: "alice"}})
+	address, err := rt.App().Deploy(ctx, capdeployment.DeploymentRequest{Artifact: c, Input: capdeployment.DeploymentInput{ChainID: "test", Sender: "alice"}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := rt.App.Execute(ctx, capexecution.ExecutionRequest{Address: address, Function: "F"}); err != nil {
+	if _, err := rt.App().Execute(ctx, capexecution.ExecutionRequest{Address: address, Function: "F"}); err != nil {
 		t.Fatal(err)
 	}
 	s, ok := build.GetByID[*beginOnlyState](rt.Result, "state")

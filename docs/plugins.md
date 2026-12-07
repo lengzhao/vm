@@ -27,10 +27,10 @@
 // 调用方显式导入所需 plugins 包或 plugins/all。
 cfg := assembly.DefaultConfig(assembly.Options{ContractStorageDir: "./contracts"})
 rt, err := vm.Open(ctx, cfg)
-// 检查 err 后使用 rt.App，结束时调用 rt.Stop(ctx)。
+// 检查 err 后使用 rt.App()，结束时调用 rt.Stop(ctx)。
 ```
 
-默认根 ID 为 `vm`；Runtime.App 类型为 cap/app.App，组合编译、部署、合约读取、执行、ABI 与 Gas 估算，不包含生命周期和诊断 getter。单能力根使用 assembly.BuildAs[T]，由返回的 Runtime 管理整图生命周期。
+默认根 ID 为 `vm`；Runtime.App() 类型为 cap/app.App，组合编译、部署、合约读取、执行、ABI 与 Gas 估算，不包含生命周期和诊断 getter。单能力根使用 assembly.BuildAs[T]，由返回的 Runtime 管理整图生命周期。
 
 配置使用 root/plugins 与 use/config/deps；引用 ID 共享实例。assembly 不导入插件；注册包由宿主明确选择。YAML 仅接受单个文档，大小上限 1 MiB，未知配置字段报错。预设见 [default.yaml](../presets/default.yaml)。
 
