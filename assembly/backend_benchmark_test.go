@@ -7,7 +7,9 @@ import (
 	"time"
 
 	"github.com/lengzhao/vm/assembly"
-	"github.com/lengzhao/vm/core"
+
+	capdeployment "github.com/lengzhao/vm/cap/deployment"
+	capexecution "github.com/lengzhao/vm/cap/execution"
 )
 
 const backendBenchmarkSource = `package main
@@ -28,20 +30,20 @@ func BenchmarkBackend(b *testing.B) {
 			if backend == "docker" && image == "" {
 				b.Skip("VM_DOCKER_IMAGE required")
 			}
-			cfg := assembly.DefaultConfig(core.VMConfig{ContractStorageDir: b.TempDir(), EnableSecurityChecks: true, RequireDeterminism: true, EnableGasMetering: true, MaxGasLimit: 1000000, ExecutionTimeout: 30 * time.Second})
+			cfg := assembly.DefaultConfig(assembly.Options{ContractStorageDir: b.TempDir(), EnableSecurityChecks: true, RequireDeterminism: true, EnableGasMetering: true, MaxGasLimit: 1000000, ExecutionTimeout: 30 * time.Second})
 			cc := cfg.Plugins["compiler"].(map[string]any)
 			if backend != "process" && image != "" {
-				cc["config"].(map[string]any)["sandbox"] = map[string]any{"image": image}
-				cc["config"].(map[string]any)["goVersion"] = version
+				cfg.Plugins["builder"] = map[string]any{"use": "builder/docker", "config": map[string]any{"goVersion": version, "sandbox": map[string]any{"image": image}}}
 				cc["config"].(map[string]any)["buildTimeout"] = "2m"
 			}
 			switch backend {
 			case "docker":
+				cc["config"].(map[string]any)["targetOS"] = "linux"
 				cfg.Plugins["runner"] = map[string]any{"use": "runner/docker", "config": map[string]any{"sandbox": map[string]any{"image": image}}}
 				cfg.Plugins["validator"].(map[string]any)["config"] = map[string]any{"targetOS": "linux"}
 			case "wazero":
 				cc["use"] = "compiler/wasip1"
-				cfg.Plugins["runner"] = map[string]any{"use": "runner/wazero", "config": map[string]any{"engine": "compiler", "memoryMB": 256}}
+				cfg.Plugins["runner"] = map[string]any{"use": "runner/wazero", "config": map[string]any{"vm": "compiler", "memoryMB": 256}}
 				cfg.Plugins["validator"].(map[string]any)["config"] = map[string]any{"targetOS": "wasip1", "targetArch": "wasm"}
 			}
 			ctx := context.Background()
@@ -51,7 +53,7 @@ func BenchmarkBackend(b *testing.B) {
 			}
 			defer rt.Stop(ctx)
 			start := time.Now()
-			c, err := rt.Engine.Compile(ctx, backendBenchmarkSource)
+			c, err := rt.App.Compile(ctx, backendBenchmarkSource)
 			buildMS := float64(time.Since(start)) / float64(time.Millisecond)
 			if err != nil {
 				b.Fatal(err)
@@ -61,7 +63,7 @@ func BenchmarkBackend(b *testing.B) {
 				b.Fatal(err)
 			}
 			deploy := func(n uint64) string {
-				a, err := rt.Engine.Deploy(ctx, core.DeploymentRequest{Contract: c, Input: core.DeploymentInput{ChainID: "bench", Sender: "test", Nonce: n}})
+				a, err := rt.App.Deploy(ctx, capdeployment.DeploymentRequest{Artifact: c, Input: capdeployment.DeploymentInput{ChainID: "bench", Sender: "test", Nonce: n}})
 				if err != nil {
 					b.Fatal(err)
 				}
@@ -74,15 +76,15 @@ func BenchmarkBackend(b *testing.B) {
 				args     []any
 			}{{"Add", "Add", []any{int64(2), int64(3)}}, {"Loop1000", "Loop", []any{1000}}, {"ObjectWrite", "Write", []any{"value"}}, {"CrossCall", "Child", []any{child}}} {
 				b.Run(test.name, func(b *testing.B) {
-					req := core.ExecutionRequest{Address: a, Function: test.fn, Args: test.args}
+					req := capexecution.ExecutionRequest{Address: a, Function: test.fn, Args: test.args}
 					// Warm the host runtime/toolchain and validate before timing fresh guest calls.
-					if _, err := rt.Engine.Execute(ctx, req); err != nil {
+					if _, err := rt.App.Execute(ctx, req); err != nil {
 						b.Fatal(err)
 					}
 					b.ReportAllocs()
 					b.ResetTimer()
 					for i := 0; i < b.N; i++ {
-						if _, err := rt.Engine.Execute(ctx, req); err != nil {
+						if _, err := rt.App.Execute(ctx, req); err != nil {
 							b.Fatal(err)
 						}
 					}

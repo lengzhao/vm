@@ -25,13 +25,13 @@ func Remove() error {
 
 ## 事务与事件
 
-Engine 在产物验证后调用 `StateStore.Begin`，将事务按 `ExecutionRequest.Address` 绑定为 `core.ObjectStore`。`CallContext.ContractAddress` 仍可覆盖合约读取的展示上下文，但不影响状态命名空间。Runner 通过 `core.ObjectStoreFromContext` 获取 Get/Set/Delete 能力，不能选择地址或结束事务。
+executor/default 开启状态事务，execution/default 在代码与部署绑定验证后通过 objects 的默认对象绑定器按 `ExecutionRequest.Address` 绑定 `caphost.ObjectStore`。`CallContext.ContractAddress` 仍可覆盖合约读取的展示上下文，但不影响状态命名空间。Runner 通过 `caphost.ObjectStoreFromContext` 获取 Get/Set/Delete 能力，不能选择地址或结束事务。
 
 执行成功、有效结果和 Gas 校验均通过后才提交，提交成功才返回业务数据与事件。业务错误、panic、OOG、超时、取消、非法/超限响应、宿主存储错误、空结果和提交冲突都回滚；失败的 ExecuteResult 清除 Data / Events，保留可获得的 Gas 诊断。回滚错误与原错误合并并保留 cause。宿主存储错误即使被自定义 Runner 忽略，也会阻止提交。
 
-原生及根包 `EstimateGas(..., DryRun:true)` 都走独立快照执行并回滚，返回本次 Gas；不会写入状态或发布本次事件。静态估算不运行合约。普通成功调用依然按 C1 的全局版本检查提交：不相交旧写事务也可能冲突；宿主应重新 Begin 并重执行业务，Engine 不自动重试。
+`rt.App.EstimateGas(ctx, address, function, &capexecution.EstimateOptions{DryRun: true})` 都走独立快照执行并回滚，返回本次 Gas；不会写入状态或发布本次事件。静态估算不运行合约。普通成功调用依然按 C1 的全局版本检查提交：不相交旧写事务也可能冲突；宿主应重新 Begin 并重执行业务，Engine 不自动重试。
 
-`STATE_FAILURE` 表示状态后端/事务错误，`STATE_CONFLICT` 包装 `core.ErrStateConflict`；用 `errors.Is` 检查原始原因。取消及超时保留相应错误码和 context cause。直接调用 Runner 不负责提交或回滚，它返回的原始 Events 仅供诊断；应用应通过 Engine 获得提交后的事件。
+`STATE_FAILURE` 表示状态后端/事务错误，`STATE_CONFLICT` 包装 `capstate.ErrStateConflict`；用 `errors.Is` 检查原始原因。取消及超时保留相应错误码和 context cause。直接调用 Runner 不负责提交或回滚，它返回的原始 Events 仅供诊断；应用应通过 Engine 获得提交后的事件。
 
 ## 进程协议 v3
 
@@ -60,10 +60,10 @@ Get 回复的 exists / value 表示真实字段结果；Set/Delete 的回复无�
 
 ## 插件与版本
 
-默认图及 `presets/default.yaml` 给 Engine 注入 `state/memory`。自定义状态插件仅需实现 `core.StateStore.Begin` 及返回的事务契约；无需实现 Host、Runner 或生命周期方法。对象存储仍在事务契约之上，见 [状态事务](state_transactions.md)。
+默认图及 `presets/default.yaml` 给 executor/default 注入 `state/memory`。自定义状态插件仅需实现 `capstate.StateStore.Begin` 及返回的事务契约；无需实现 Host、Runner 或生命周期方法。对象存储仍在事务契约之上，见 [状态事务](state_transactions.md)。
 
 内存后端仅在当前实例存活期间保存数据，VM 重建或进程重启后不会恢复状态。合约文件持久化与对象状态持久化是两种独立能力，当前没有持久化状态后端。
 
-本次版本为：调用协议 3、ABI schema 1、`contractapi-v3-call`、`go-gas-v3-call`、编译流水线 `pipeline-v14-owned-gas-profile`，源码策略为 `go-development-v3-call` / `go-deterministic-v3-call`。产物清单绑定新增 Object runtime 源码。旧产物要求重新编译部署，不提供协议 v1 兼容分支。
+本次版本为：调用协议 3、ABI schema 1、`contractapi-v3-call`、`go-gas-v3-call`、编译流水线 `pipeline-v15-plugin-build`，源码策略为 `go-development-v3-call` / `go-deterministic-v3-call`。产物清单绑定新增 Object runtime 源码。旧产物要求重新编译部署，不提供协议 v1 兼容分支。
 
 多对象、所有权和转移不在本次范围；C3 已实现跨合约共享临时 store/Gas、重入与深度限制，见 [跨合约调用](cross_contract.md)；D3 负责细粒度冲突和确定性并行。

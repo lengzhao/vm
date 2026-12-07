@@ -8,11 +8,11 @@
 
 ```text
 vm/
-├── core/host.go                 # Host / CallContext / MemoryHost
-├── internal/engine/engine.go    # Execute(ctx, ExecutionRequest)
-├── internal/process/runner.go   # 注入环境变量、解析 events
-├── internal/callcontext/        # 上下文解析与传递
-├── internal/compat/             # ExecuteWithContext 旧签名适配
+├── cap/host/                   # Host / CallContext / MemoryHost
+├── plugins/execution/          # 调用树内核
+├── plugins/executor/           # 事务完成与 Execute
+├── plugins/runner/process/     # 注入环境变量、解析 events
+├── plugins/callcontext/        # 上下文解析与传递
 └── contractapi/         # 合约侧默认库
 ```
 
@@ -31,7 +31,7 @@ type Host interface {
     Log(eventName string, keyValues ...any)
 }
 
-// 状态读写通过独立 core.ObjectStore 注入 Runner，不扩大 Host 接口。
+// 状态读写通过独立 caphost.ObjectStore 注入 Runner，不扩大 Host 接口。
 
 // 指针字段区分「未设置」与零值（例如 BlockHeight=0）
 type CallContext struct {
@@ -87,7 +87,7 @@ ResetGas()
    - `VM_GAS_LIMIT`
 2. 合约通过 `contractapi` 读取上下文并 `Log` 事件
 3. entry 在 JSON 响应中附带 `events`
-4. Engine 在事务提交成功后将事件写入 `ExecuteResult`；`GetLastEvents()` 仅在根包兼容门面保留
+4. executor/default 在事务提交成功后返回携带事件的 `ExecuteResult`
 5. **不再**把 events 回放到 `Host.Log`，避免重复记账
 
 ```json
@@ -111,7 +111,7 @@ ResetGas()
 ## 6. 验收
 
 - [x] `Host` 可被 `MemoryHost` 替换
-- [x] `ExecuteWithContext` 可注入 Sender / Height（含零值 Height）
+- [x] `ExecutionRequest.CallContext` 可注入 Sender / Height（含零值 Height）
 - [x] 事件以 `ExecuteResult` 自包含返回
 - [x] 禁止合约 import 宿主根包
 - [x] 默认库只读 + Log 按表扣费
@@ -122,5 +122,5 @@ ResetGas()
 ## 调用隔离约定
 
 Engine 在调用 Runner 前把 Host 解析为独立的值快照，不将可变 Host 或调用方字段指针交给 Runner。调用方仍需避免在读取期间并发修改 Host 本身。
-配置的最大 Gas 是硬上限，单次调用只能进一步收紧。兼容查询表示最近结束的调用；并发请求必须使用各自的 ExecuteResult。
+配置的最大 Gas 是硬上限，单次调用只能进一步收紧。并发请求使用各自的 ExecuteResult，无最近结果查询接口。
 事件字段中的通用 JSON 数值解码为 json.Number，以保留大整数。

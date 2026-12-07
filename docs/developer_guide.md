@@ -2,9 +2,9 @@
 
 ## 选择入口
 
-新项目通过 `assembly.Load(ctx, reader)` / `assembly.Build(ctx, cfg)` 创建 Runtime，调用 `rt.Engine` 的 `Compile`、`GenerateABI`、`Deploy`、`Get`、`Execute`、`EstimateGas`，全部接收 context。结束后用独立、有期限的清理 context 调用 `rt.Stop`，不要复用已取消的请求 context。
+调用方显式导入所需插件或 `plugins/all`，通过 `vm.Open(ctx, cfg)` 创建 Runtime；YAML 可用 `assembly.Load(ctx, reader)`，调用 `rt.App` 的 `Compile`、`GenerateABI`、`Deploy`、`Get`、`Execute`、`EstimateGas`，全部接收 context。结束后用独立、有期限的清理 context 调用 `rt.Stop`，不要复用已取消的请求 context。
 
-根 `vm.NewVMEngine` 保留历史签名；并发请求使用本次 `ExecuteResult`，不要通过最近结果 getter 关联调用。核心接口见 `core/capabilities.go`、`core/contract.go`；扩展契约见 [插件指南](plugins.md)。
+`cfg` 为 assembly.Config，默认图通过 `assembly.DefaultConfig(assembly.Options{...})` 生成，默认根 ID 为 vm。Runtime.App 是 cap/app.App，不保留旧构造器或最近结果 getter。编译返回 cap/artifact.Artifact，部署使用 cap/deployment.DeploymentRequest{Artifact: artifact, Input: input}，Get 返回 cap/contract.Contract。核心契约见 cap/app、cap/contract、cap/execution；完整示例见 [README](../README.md)，扩展见 [插件指南](plugins.md)。
 
 ## 从最小合约到状态合约
 
@@ -34,7 +34,7 @@ go run ./examples/integration /absolute/path/to/configured-objects-docker.yaml
 
 公开函数只接受/返回协议支持的标量，最后一个 error 表示失败。复杂业务数据可自行定义字符串编码；复合公开 ABI 尚未提供。完整约束见 [调用协议](call_protocol.md)。大整数使用 int64、uint64 或 json.Number；避免先经过 float64。
 
-通过 `var ee *core.ExecutionError; errors.As(err, &ee)` 识别稳定 Code，通过 `errors.Is` 检查取消、超时和 `ErrStateCommitUncertain`。后者不能盲目重试：停止故障实例，重开后使用原恢复批次请求核对回执。普通 Execute 没有同样的请求幂等账本。
+导入 cap/protocol（别名 capprotocol）、cap/state（别名 capstate）。通过 `var ee *capprotocol.ExecutionError; errors.As(err, &ee)` 识别稳定 Code，通过 `errors.Is` 检查取消、超时和 `capstate.ErrStateCommitUncertain`。后者不能盲目重试：停止故障实例，重开后使用原恢复批次请求核对回执。普通 Execute 没有同样的请求幂等账本。
 
 - Execute：成功才提交并返回事件，失败清除业务数据和事件。
 - EstimateGas 静态模式：启发式画像，不是预算保证；跨合约目标和动态路径可能漏估。

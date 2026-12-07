@@ -1,6 +1,6 @@
 # 状态事务（C1）
 
-C1 提供 `core.StateStore` / `core.StateTransaction` 及 `state/memory` 插件。状态以 `StateKey{Contract, Key}` 为复合键，值为不透明 `[]byte`。合约地址和键允许空字符串，权限与地址合法性由调用方负责；不同合约的同名键互不影响。
+C1 提供 `capstate.StateStore` / `capstate.StateTransaction` 及 `state/memory` 插件。状态以 `StateKey{Contract, Key}` 为复合键，值为不透明 `[]byte`。合约地址和键允许空字符串，权限与地址合法性由调用方负责；不同合约的同名键互不影响。
 
 ## 使用
 
@@ -17,7 +17,7 @@ func update(ctx context.Context) error {
     tx, err := store.Begin(ctx)
     if err != nil { return err }
     defer tx.Rollback()
-    key := core.StateKey{Contract: "contract-A", Key: "counter"}
+    key := capstate.StateKey{Contract: "contract-A", Key: "counter"}
     if err := tx.Set(ctx, key, []byte("1")); err != nil { return err }
     // 同一个 store 上后续 Begin 才能读取已提交结果；宿主应保留 store。
     return tx.Commit(ctx)
@@ -30,10 +30,10 @@ PluginKit 可直接构建状态能力，或作为宿主插件的依赖：
 cfg := map[string]any{
     "state": map[string]any{"use": "state/memory"},
 }
-store, _, err := build.Build[core.StateStore](ctx, cfg, "state")
+store, _, err := build.Build[capstate.StateStore](ctx, cfg, "state")
 ```
 
-上例还需导入 `github.com/lengzhao/pluginkit/build`，并导入 `plugins/state` 或空白导入 `plugins/all` 以注册插件。使用方依赖 `core.StateStore`，不要求生命周期、配置查询或其他 VM 能力。同一图中的同实例引用共享状态，不同构建得到独立 store。C2 已将状态作为依赖加入默认 Engine 图；`assembly.Build` 的根节点仍要求 Engine，独立状态构建使用 PluginKit。
+上例使用 cap/state，别名 capstate；还需导入 `github.com/lengzhao/pluginkit/build`，并导入 `plugins/state` 或空白导入 `plugins/all` 以注册插件。使用方依赖 `capstate.StateStore`，不要求生命周期、配置查询或其他 VM 能力。同一图中的同实例引用共享状态，不同构建得到独立 store。状态作为依赖加入默认 executor 图；`vm.Open` / `assembly.Build` 的根节点要求 cap/app.App，独立状态可用 `assembly.BuildAs[capstate.StateStore]` 并由返回的 Runtime 管理生命周期。
 
 ## state/memory 事务语义
 
@@ -42,9 +42,9 @@ store, _, err := build.Build[core.StateStore](ctx, cfg, "state")
 - `Set` / `Delete` 只改变事务本地覆盖。同键反复操作只保留最终操作。
 - `ReadSet` 记录实际调用 Get 的唯一键，含不存在的键及本地写入的键；Set/Delete 不隐式加入 ReadSet。`WriteSet` 记录每键最终值或删除标志。两者按地址、键的字符串字节顺序排序，结束后仍可检查。
 - 所有输入/输出字节及访问集合均与内部数据隔离，调用方可修改返回值。事务和 Store 支持并发方法调用；同一事务内并发读写的先后取决于锁顺序，宿主须控制业务执行顺序以保证回放一致。
-- `Commit(ctx)` 在锁内原子发布全部修改。带写入的事务要求 Begin 后没有其他写事务提交；否则返回 `core.ErrStateConflict`，任何键都不发布，包括不相交写集合也保守冲突。宿主需回滚后重新 Begin 并重执行业务，不能盲目重用旧快照。
+- `Commit(ctx)` 在锁内原子发布全部修改。带写入的事务要求 Begin 后没有其他写事务提交；否则返回 `capstate.ErrStateConflict`，任何键都不发布，包括不相交写集合也保守冲突。宿主需回滚后重新 Begin 并重执行业务，不能盲目重用旧快照。
 - 纯读事务提交不改变状态版本，可在旧快照上成功结束。删除不存在键等带写操作也推进版本。版本使用内存身份令牌，不存在整数溢出回绕。
-- 成功提交结束事务，后续读写及 Commit 返回 `core.ErrStateClosed`。Commit 失败保留未结束事务，便于检查集合及 Rollback；不能假设失败提交会自动清理。
+- 成功提交结束事务，后续读写及 Commit 返回 `capstate.ErrStateClosed`。Commit 失败保留未结束事务，便于检查集合及 Rollback；不能假设失败提交会自动清理。
 - `Rollback()` 丢弃待提交修改并结束事务，重复调用或提交后调用均成功。结束后保留访问集合供检查，但不再保留完整读取快照。
 
 ## 取消与边界
@@ -70,4 +70,4 @@ E3 可选对象服务复用本事务，并将元数据/owner/字段编码为同�
 
 内置 Memory、MVCC（包括 bbolt 的内存镜像）使用 256 分片的不可变快照表。Begin 共享当前代；写提交只复制被写入的分片，每个涉及分片在一次提交中最多复制一次，未变分片由各代共享。分片使用进程内随机哈希，不参与 Gas、地址、回执或持久化格式。对外值仍复制，Memory 的全库 revision 冲突与 MVCC 的按键/ABA 冲突语义不变。
 
-单键更新不再复制全库，但仍随对应分片大小增长；大写集合可能触及全部分片。bbolt 仍在启动时加载完整状态，版本墓碑仍在进程生命周期内保留。可用 `go test ./internal/state -run '^$' -bench BenchmarkSingleKeyCommit -benchmem` 对比不同状态规模。
+单键更新不再复制全库，但仍随对应分片大小增长；大写集合可能触及全部分片。bbolt 仍在启动时加载完整状态，版本墓碑仍在进程生命周期内保留。可用 `go test ./plugins/state -run '^$' -bench BenchmarkSingleKeyCommit -benchmem` 对比不同状态规模。

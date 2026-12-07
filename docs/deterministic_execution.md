@@ -5,17 +5,18 @@
 `RequireDeterminism` 是可选的、版本化的源码策略。默认开发模式不承诺确定性。协议与 ABI 仅支持当前版本，旧产物需要重新编译部署。
 
 ```go
-engine := vm.NewVMEngine(vm.VMConfig{
+rt, err := vm.Open(ctx, assembly.DefaultConfig(assembly.Options{
     RequireDeterminism: true,
     EnableGasMetering: true,
     MaxGasLimit: 100000,
     ContractStorageDir: "./contracts",
-})
+}))
+// 检查 err，结束时调用 rt.Stop；宿主须显式导入 plugins/all 或所需注册包。
 ```
 
-启用后 Compile 和 GenerateABI 始终运行基础安全审查与确定性策略，即使 EnableSecurityChecks 为 false。独立编译器可用 NewContractCompilerWithPolicy(dir, true, true)。ReviewDeterministic 可用于预检查，后续编译仍负责 Go 类型检查与入口可调用性。
+启用后 Compile 和 GenerateABI 始终运行基础安全审查与确定性策略，即使 EnableSecurityChecks 为 false。独立编译图使用 assembly.BuildAs[capcompiler.ContractCompiler]，并显式连接 frontend/go 的严格 policy 与 builder。源码审查之后编译仍负责 Go 类型检查与入口可调用性。
 
-策略版本为 `go-deterministic-v3-call`。接受的源码能力或执行语义改变时应升级策略版本。严格模式的 Deploy / Execute 拒绝开发模式或缺少策略标签的旧产物，需用严格模式重新编译部署。SourcePolicy 存入 metadata.json；不同策略使用独立编译缓存。
+策略版本为 `go-deterministic-v3-call`。接受的源码能力或执行语义改变时应升级策略版本。严格模式的 Deploy / Execute 拒绝开发模式或缺少策略标签的旧产物，需用严格模式重新编译部署。SourcePolicy 存入代码仓库 code.json；不同策略使用独立编译缓存。
 
 ## 允许的子集
 

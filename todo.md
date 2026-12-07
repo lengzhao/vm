@@ -1,3 +1,24 @@
+# 当前重构 TODO（2026-12-07）
+
+设计：[最终插件 API](docs/superpowers/specs/2026-12-07-plugin-first.md)；计划：[实施与验证](docs/superpowers/plans/2026-12-07-plugin-first.md)。
+
+- [x] 公共契约 cap、实现 plugins、生命周期 assembly；无 internal 实现层。
+- [x] 移除 core/compat/engine 别名、旧便利方法、历史 getter 与 engine/* 注册。
+- [x] vm.Open 显式装配，Runtime.App、assembly.Options、默认根 vm。
+- [x] compiler 显式 frontend+builder；local 拒绝 sandbox，docker 独立配置。
+- [x] Artifact/Contract 分离；不可变代码仓库、仅创建的部署绑定，无旧布局读取。
+- [x] 代码与部署绑定 validator 分离且内核显式必需；BuilderID 必填。
+- [x] 更新当前架构与最终 API 文档。
+- [x] 最终代码全量普通测试、race、vet、diff 检查与独立审查（Go 1.26.1，本轮均通过）。
+- [x] 真实 Docker 环境验收：Go 1.26.1、linux/arm64；隔离/构建/事务/对象恢复的普通与 race 测试通过。
+- [x] Linux 容器内全量普通测试、race、vet 通过；源码只读挂载、容器禁网；无测试容器残留。
+
+此前保留 CompiledContract/core/compat 的版本及其“全量通过”记录已被本轮最终 API 实现取代，不能作为当前变更的验证结果。本轮最终 API 验收已通过；未提交、推送或部署。
+
+---
+
+以下全部为历史功能与验收记录，包含已经删除的 API、路径和兼容方案；仅供追溯，不代表当前接口或本轮验证状态。当前以以上清单及最终架构文档为准。
+
 # 智能合约虚拟机开发计划
 
 ## 项目概述

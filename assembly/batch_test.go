@@ -11,16 +11,23 @@ import (
 
 	"github.com/lengzhao/pluginkit"
 	"github.com/lengzhao/pluginkit/build"
+
 	"github.com/lengzhao/vm/assembly"
-	"github.com/lengzhao/vm/core"
-	"github.com/lengzhao/vm/internal/state"
+
+	capbatch "github.com/lengzhao/vm/cap/batch"
+	capdeployment "github.com/lengzhao/vm/cap/deployment"
+	capexecution "github.com/lengzhao/vm/cap/execution"
+	caphost "github.com/lengzhao/vm/cap/host"
+	capprotocol "github.com/lengzhao/vm/cap/protocol"
+	capstate "github.com/lengzhao/vm/cap/state"
+	"github.com/lengzhao/vm/plugins/state"
 )
 
 func parallelConfig(t *testing.T, workers int) assembly.Config {
-	cfg := assembly.DefaultConfig(core.VMConfig{ContractStorageDir: t.TempDir(), EnableSecurityChecks: true, RequireDeterminism: true, EnableGasMetering: true, MaxGasLimit: 1000000})
+	cfg := assembly.DefaultConfig(assembly.Options{ContractStorageDir: t.TempDir(), EnableSecurityChecks: true, RequireDeterminism: true, EnableGasMetering: true, MaxGasLimit: 1000000})
 	cfg.Plugins["state"] = map[string]any{"use": "state/mvcc"}
-	cfg.Plugins["batch"] = map[string]any{"use": "batch/ordered", "config": map[string]any{"workers": workers}, "deps": map[string]any{"state": "state", "executor": "engine"}}
-	cfg.Plugins["app"] = map[string]any{"use": "engine/batched", "deps": map[string]any{"engine": "engine", "batch": "batch"}}
+	cfg.Plugins["batch"] = map[string]any{"use": "batch/ordered", "config": map[string]any{"workers": workers}, "deps": map[string]any{"state": "state", "executor": "vm"}}
+	cfg.Plugins["app"] = map[string]any{"use": "app/batched", "deps": map[string]any{"app": "vm", "batch": "batch"}}
 	cfg.Root = "app"
 	return cfg
 }
@@ -37,17 +44,17 @@ func ChildFail(a string)error {contractapi.Call(a,"Inc");return errors.New("pare
 func Clear()error{return contractapi.DefaultObject().Delete("n")}`
 
 type normalizedItem struct {
-	Result *core.ExecuteResult
-	Code   core.ErrorCode
+	Result *capexecution.ExecuteResult
+	Code   capprotocol.ErrorCode
 }
 
-func normalize(t *testing.T, items []core.BatchItemResult) []normalizedItem {
+func normalize(t *testing.T, items []capbatch.BatchItemResult) []normalizedItem {
 	t.Helper()
 	out := make([]normalizedItem, len(items))
 	for i, item := range items {
 		out[i].Result = item.Result
 		if item.Err != nil {
-			var ee *core.ExecutionError
+			var ee *capprotocol.ExecutionError
 			if !errors.As(item.Err, &ee) {
 				t.Fatal(item.Err)
 			}
@@ -67,28 +74,28 @@ func TestParallelMatchesRealSerialExecution(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer rt.Stop(ctx)
-			c, err := rt.Engine.Compile(ctx, batchContract)
+			c, err := rt.App.Compile(ctx, batchContract)
 			if err != nil {
 				t.Fatal(err)
 			}
 			deploy := func(n uint64) string {
-				a, e := rt.Engine.Deploy(ctx, core.DeploymentRequest{Contract: c, Input: core.DeploymentInput{ChainID: "batch", Sender: "test", Nonce: n}})
+				a, e := rt.App.Deploy(ctx, capdeployment.DeploymentRequest{Artifact: c, Input: capdeployment.DeploymentInput{ChainID: "batch", Sender: "test", Nonce: n}})
 				if e != nil {
 					t.Fatal(e)
 				}
 				return a
 			}
 			a, b := deploy(0), deploy(1)
-			requests := []core.ExecutionRequest{{Address: a, Function: "Inc"}, {Address: a, Function: "Need"}, {Address: a, Function: "Fail"}, {Address: a, Function: "Read"}, {Address: a, Function: "Child", Args: []any{b}}, {Address: a, Function: "ChildFail", Args: []any{b}}, {Address: b, Function: "Read"}, {Address: a, Function: "OOG", CallContext: &core.CallContext{GasLimit: core.Uint64Ptr(40)}}, {Address: a, Function: "Clear"}, {Address: a, Function: "Need"}, {Address: b, Function: "Inc"}, {Address: a, Function: "Read"}}
-			requests = append(requests, core.ExecutionRequest{}, core.ExecutionRequest{Address: a}, core.ExecutionRequest{Address: b, Function: "Read"})
-			var items []core.BatchItemResult
+			requests := []capexecution.ExecutionRequest{{Address: a, Function: "Inc"}, {Address: a, Function: "Need"}, {Address: a, Function: "Fail"}, {Address: a, Function: "Read"}, {Address: a, Function: "Child", Args: []any{b}}, {Address: a, Function: "ChildFail", Args: []any{b}}, {Address: b, Function: "Read"}, {Address: a, Function: "OOG", CallContext: &caphost.CallContext{GasLimit: caphost.Uint64Ptr(40)}}, {Address: a, Function: "Clear"}, {Address: a, Function: "Need"}, {Address: b, Function: "Inc"}, {Address: a, Function: "Read"}}
+			requests = append(requests, capexecution.ExecutionRequest{}, capexecution.ExecutionRequest{Address: a}, capexecution.ExecutionRequest{Address: b, Function: "Read"})
+			var items []capbatch.BatchItemResult
 			if workers == 0 {
 				for _, req := range requests {
-					r, e := rt.Engine.Execute(ctx, req)
-					items = append(items, core.BatchItemResult{Result: r, Err: e})
+					r, e := rt.App.Execute(ctx, req)
+					items = append(items, capbatch.BatchItemResult{Result: r, Err: e})
 				}
 			} else {
-				batch, ok := rt.Engine.(core.BatchExecutor)
+				batch, ok := rt.App.(capbatch.BatchExecutor)
 				if !ok {
 					t.Fatal("batch capability missing")
 				}
@@ -100,7 +107,7 @@ func TestParallelMatchesRealSerialExecution(t *testing.T) {
 			got := normalize(t, items)
 			var final []string
 			for _, addr := range []string{a, b} {
-				r, e := rt.Engine.Execute(ctx, core.ExecutionRequest{Address: addr, Function: "Read"})
+				r, e := rt.App.Execute(ctx, capexecution.ExecutionRequest{Address: addr, Function: "Read"})
 				if e != nil {
 					t.Fatal(e)
 				}
@@ -109,7 +116,7 @@ func TestParallelMatchesRealSerialExecution(t *testing.T) {
 			if workers == 0 {
 				baseline = got
 				expectedState = final
-				if got[2].Code != core.CodeContractError || got[7].Code != core.CodeGasLimitExceeded {
+				if got[2].Code != capprotocol.CodeContractError || got[7].Code != capprotocol.CodeGasLimitExceeded {
 					t.Fatal(got)
 				}
 			} else if !reflect.DeepEqual(baseline, got) || !reflect.DeepEqual(expectedState, final) {
@@ -121,21 +128,21 @@ func TestParallelMatchesRealSerialExecution(t *testing.T) {
 func TestBatchGraphRequiresOnlyNarrowCapabilities(t *testing.T) {
 	cfg := parallelConfig(t, 2)
 	ctx := context.Background()
-	batch, result, err := build.Build[core.BatchExecutor](ctx, cfg.Plugins, "batch")
+	batch, result, err := build.Build[capbatch.BatchExecutor](ctx, cfg.Plugins, "batch")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := build.GetByID[core.TransactionExecutor](result, "engine"); !ok {
+	if _, ok := build.GetByID[capexecution.TransactionExecutor](result, "vm"); !ok {
 		t.Fatal("missing transaction executor")
 	}
-	if _, ok := build.GetByID[core.SnapshotStore](result, "state"); !ok {
+	if _, ok := build.GetByID[capstate.SnapshotStore](result, "state"); !ok {
 		t.Fatal("missing snapshot store")
 	}
 	if _, err := batch.ExecuteBatch(ctx, nil); err != nil {
 		t.Fatal(err)
 	}
 	cfg.Plugins["state"] = map[string]any{"use": "state/memory"}
-	if _, _, err := build.Build[core.BatchExecutor](ctx, cfg.Plugins, "batch"); err == nil {
+	if _, _, err := build.Build[capbatch.BatchExecutor](ctx, cfg.Plugins, "batch"); err == nil {
 		t.Fatal("non-validating backend accepted")
 	}
 }
@@ -150,21 +157,23 @@ func TestParallelPreset(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer rt.Stop(context.Background())
-	if _, ok := rt.Engine.(core.BatchExecutor); !ok {
+	if _, ok := rt.App.(capbatch.BatchExecutor); !ok {
 		t.Fatal("preset lacks batch executor")
 	}
 }
 
 // These test plugins deliberately omit StateStore.Begin and all Engine methods.
-type snapshotOnly struct{ core.SnapshotStore }
+type snapshotOnly struct{ capstate.SnapshotStore }
 type transactionOnly struct{}
 
-func (*transactionOnly) ExecuteTransaction(context.Context, core.ExecutionRequest, core.StateTransaction) (*core.ExecuteResult, error) {
-	return &core.ExecuteResult{Data: []byte(`1`)}, nil
+func (*transactionOnly) ExecuteTransaction(context.Context, capexecution.ExecutionRequest, capstate.ReadWriter) (*capexecution.ExecuteResult, error) {
+	return &capexecution.ExecuteResult{Data: []byte(`1`)}, nil
 }
 func init() {
-	pluginkit.Register("test/snapshot-only", func(struct{}) (core.SnapshotStore, error) { return &snapshotOnly{SnapshotStore: state.NewMVCC()}, nil })
-	pluginkit.Register("test/transaction-only", func(struct{}) (core.TransactionExecutor, error) { return &transactionOnly{}, nil })
+	pluginkit.Register("test/snapshot-only", func(struct{}) (capstate.SnapshotStore, error) {
+		return &snapshotOnly{SnapshotStore: state.NewMVCCStore()}, nil
+	})
+	pluginkit.Register("test/transaction-only", func(struct{}) (capexecution.TransactionExecutor, error) { return &transactionOnly{}, nil })
 }
 func TestBatchAcceptsMinimalCustomPlugins(t *testing.T) {
 	graph := map[string]any{
@@ -172,11 +181,11 @@ func TestBatchAcceptsMinimalCustomPlugins(t *testing.T) {
 		"executor": map[string]any{"use": "test/transaction-only"},
 		"batch":    map[string]any{"use": "batch/ordered", "deps": map[string]any{"state": "state", "executor": "executor"}},
 	}
-	b, _, err := build.Build[core.BatchExecutor](context.Background(), graph, "batch")
+	b, _, err := build.Build[capbatch.BatchExecutor](context.Background(), graph, "batch")
 	if err != nil {
 		t.Fatal(err)
 	}
-	result, err := b.ExecuteBatch(context.Background(), []core.ExecutionRequest{{}})
+	result, err := b.ExecuteBatch(context.Background(), []capexecution.ExecutionRequest{{}})
 	if err != nil || len(result) != 1 || string(result[0].Result.Data) != "1" {
 		t.Fatal(result, err)
 	}

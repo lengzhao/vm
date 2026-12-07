@@ -3,13 +3,15 @@ package assembly_test
 import (
 	"context"
 	"errors"
-	"github.com/lengzhao/pluginkit"
-	"github.com/lengzhao/vm/assembly"
-	"github.com/lengzhao/vm/core"
 	"reflect"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/lengzhao/pluginkit"
+
+	"github.com/lengzhao/vm/assembly"
+	capapp "github.com/lengzhao/vm/cap/app"
 )
 
 var rollbackMu sync.Mutex
@@ -46,7 +48,7 @@ func (*rollbackLazy) Stop(context.Context) error {
 	return nil
 }
 
-type rollbackEngine struct{ core.Engine }
+type rollbackEngine struct{ capapp.App }
 
 func init() {
 	pluginkit.Register("test/rollback-first", func(c rollbackConfig) (*rollbackNode, error) { return &rollbackNode{config: c}, nil })
@@ -59,7 +61,7 @@ func init() {
 	pluginkit.Register("test/rollback-root", func(_ struct{}, _ struct {
 		Last *rollbackNode `json:"last"`
 		Lazy *rollbackLazy `json:"lazy"`
-	}) (core.Engine, error) {
+	}) (capapp.App, error) {
 		return &rollbackEngine{}, nil
 	})
 }
@@ -160,13 +162,19 @@ func init() {
 	})
 	pluginkit.Register("test/retry-blocking", func(_ struct{}, _ struct {
 		Previous *retryShutdownNode `json:"previous"`
-	}) (*retryShutdownNode, error) { return &retryShutdownNode{state: retryState, name: "blocking", block: true}, nil })
+	}) (*retryShutdownNode, error) {
+		return &retryShutdownNode{state: retryState, name: "blocking", block: true}, nil
+	})
 	pluginkit.Register("test/retry-last", func(_ struct{}, _ struct {
 		Previous *retryShutdownNode `json:"previous"`
-	}) (*retryShutdownNode, error) { return &retryShutdownNode{state: retryState, name: "last"}, nil })
+	}) (*retryShutdownNode, error) {
+		return &retryShutdownNode{state: retryState, name: "last"}, nil
+	})
 	pluginkit.Register("test/retry-root", func(_ struct{}, _ struct {
 		Last *retryShutdownNode `json:"last"`
-	}) (core.Engine, error) { return &rollbackEngine{}, nil })
+	}) (capapp.App, error) {
+		return &rollbackEngine{}, nil
+	})
 }
 func TestShutdownDeadlineCanRetryPendingPlugins(t *testing.T) {
 	rollbackMu.Lock()

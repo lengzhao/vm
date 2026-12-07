@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"github.com/lengzhao/pluginkit"
-	impl "github.com/lengzhao/vm/internal/state"
 )
 
 type BoltConfig struct {
@@ -14,7 +13,7 @@ type BoltConfig struct {
 	LockTimeout       string `json:"lockTimeout"`
 }
 
-func NewBolt(c BoltConfig) (*impl.Bolt, error) {
+func NewBolt(c BoltConfig) (*Bolt, error) {
 	var timeout time.Duration
 	if c.LockTimeout != "" {
 		var err error
@@ -26,6 +25,6 @@ func NewBolt(c BoltConfig) (*impl.Bolt, error) {
 			return nil, fmt.Errorf("lockTimeout must be positive")
 		}
 	}
-	return impl.NewBolt(impl.BoltOptions{Path: c.Path, LockTimeout: timeout, MaxBatchReceiptMB: c.MaxBatchReceiptMB})
+	return NewBoltStore(BoltOptions{Path: c.Path, LockTimeout: timeout, MaxBatchReceiptMB: c.MaxBatchReceiptMB})
 }
 func init() { pluginkit.Register("state/bbolt", NewBolt) }

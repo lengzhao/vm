@@ -1,53 +1,102 @@
 # Local development VM; ProcessRunner is not an OS sandbox.
-root: engine
 plugins:
-  state:
-    use: state/memory
-  security:
-    use: security/go
-  abi:
-    use: abi/go
-  policy:
-    use: policy/go
-    config: {enableSecurity: true, deterministic: false}
-    deps: {reviewer: security}
-  validator:
-    use: policy/artifact
-    deps: {policy: policy}
-  deployer:
-    use: deployment/default
-    deps: {store: contracts, validator: validator}
-  injector:
-    use: gas/injector
-  profiler:
-    use: gas/profiler
-  meters:
-    use: gas/meters
-  compiler:
-    use: compiler/go
-    config: {outputDir: ./contracts, buildTimeout: 30s, requireDeterminism: false}
-    deps: {policy: policy, abi: abi, injector: injector, profiler: profiler}
-  contracts:
-    use: storage/filesystem
-    config: {directory: ./contracts}
-  runner:
-    use: runner/process
-    config: {timeout: 30s}
-  engine:
-    use: engine/default
-    config:
-      executionTimeout: 30s
-      enableGasMetering: true
-      maxGasLimit: 1000000
-      maxCallDepth: 8
-    deps:
-      state: state
-      policy: policy
-      abi: abi
-      compiler: compiler
-      contracts: contracts
-      runner: runner
-      meters: meters
-      estimator: profiler
-      deployer: deployer
-      validator: validator
+    abi:
+        use: abi/go
+    binding:
+        use: deployment/validator
+    builder:
+        config: {}
+        use: builder/local
+    compiler:
+        config:
+            buildTimeout: 30s
+            outputDir: ./contracts
+            requireDeterminism: false
+        deps:
+            builder: builder
+            frontend: frontend
+        use: compiler/go
+    contracts:
+        config:
+            directory: ./contracts
+        use: storage/filesystem
+    deployer:
+        deps:
+            store: contracts
+            validator: validator
+        use: deployment/default
+    executor:
+        config:
+            executionTimeout: 30s
+        deps:
+            kernel: kernel
+            state: state
+        use: executor/default
+    frontend:
+        config:
+            requireDeterminism: false
+        deps:
+            abi: abi
+            injector: injector
+            policy: policy
+            profiler: profiler
+        use: frontend/go
+    injector:
+        use: gas/injector
+    kernel:
+        config:
+            enableGasMetering: true
+            executionTimeout: 30s
+            maxCallDepth: 8
+            maxGasLimit: 1000000
+        deps:
+            binding: binding
+            contracts: contracts
+            meters: meters
+            runner: runner
+            validator: validator
+        use: execution/default
+    meters:
+        use: gas/meters
+    policy:
+        config:
+            deterministic: false
+            enableSecurity: true
+        deps:
+            reviewer: security
+        use: policy/go
+    profiler:
+        use: gas/profiler
+    query:
+        deps:
+            abi: abi
+            contracts: kernel
+            estimator: profiler
+            policy: policy
+            simulator: executor
+            validator: validator
+        use: query/default
+    runner:
+        config:
+            timeout: 30s
+        use: runner/process
+    security:
+        use: security/go
+    state:
+        use: state/memory
+    validator:
+        deps:
+            policy: policy
+        use: policy/artifact
+    vm:
+        deps:
+            abi: query
+            compiler: compiler
+            contracts: kernel
+            deployer: deployer
+            estimation: query
+            executor: executor
+            kernel: kernel
+            simulation: executor
+        use: app/default
+root: vm

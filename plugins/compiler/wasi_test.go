@@ -2,11 +2,13 @@ package compiler
 
 import (
 	"context"
+	builderplugin "github.com/lengzhao/vm/plugins/builder"
+	"testing"
+
 	"github.com/lengzhao/vm/plugins/abi"
 	"github.com/lengzhao/vm/plugins/gas"
 	"github.com/lengzhao/vm/plugins/policy"
 	"github.com/lengzhao/vm/plugins/security"
-	"testing"
 )
 
 func TestWASICompilerProducesDistinctTarget(t *testing.T) {
@@ -15,7 +17,8 @@ func TestWASICompilerProducesDistinctTarget(t *testing.T) {
 	generator, _ := abi.New(abi.Config{})
 	injector, _ := gas.NewInjector(gas.Config{})
 	profiler, _ := gas.NewProfiler(gas.Config{})
-	deps := Deps{Policy: sourcePolicy, ABI: generator, Injector: injector, Profiler: profiler}
+	f := testFrontend(t, testDependencies{Policy: sourcePolicy, ABI: generator, Injector: injector, Profiler: profiler})
+	deps := Deps{Frontend: f, Builder: builderplugin.NewBackend(builderplugin.Options{})}
 	cfg := Config{OutputDir: t.TempDir(), RequireDeterminism: true}
 	wasi, err := NewWASI(cfg, deps)
 	if err != nil {

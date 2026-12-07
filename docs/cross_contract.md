@@ -14,17 +14,17 @@ result, err := contractapi.Call(targetAddress, "Read")
 
 子调用失败会记录在整链会话中，父合约即使忽略 `Call` 的 error，也无法提交。运行时本地的参数编码/通道错误同样记录失败，最终入口不能把它变成成功响应。失败调用不发布业务数据或事件；可获得的已用 Gas 作为诊断返回，不承诺节点基础设施故障时有完整计费收据。
 
-默认 `state/memory` 只在当前 VM 实例存活期间保存正式状态，不跨实例或进程重启持久化。状态后端仍通过最小 `core.StateStore` 契约替换。
+默认 `state/memory` 只在当前 VM 实例存活期间保存正式状态，不跨实例或进程重启持久化。状态后端仍通过最小 `capstate.StateStore` 契约替换。
 
 ## 调用上下文与限制
 
-- 根帧算第一层，默认最多 8 层；`VMConfig.MaxCallDepth` / `engine/default.config.maxCallDepth` 可设为 1–32，0 使用默认值。
+- 根帧算第一层，默认最多 8 层；`assembly.Options.MaxCallDepth` / `execution/default.config.maxCallDepth` 可设为 1–32，0 使用默认值。
 - 调用栈中已存在的地址不能再次进入，包含自调用和 A→B→A；B 返回后再顺序调用 B 允许。
 - 子帧的 Sender 为直接调用合约的真实地址，ContractAddress 为真实目标；不使用父帧可覆盖的展示地址充当发送者或存储命名空间。
 - 区块高度/时间沿用最外层值快照，继承根调用截止时间；自定义 Runner 传入新的 context 也不能脱离根调用取消。进程 Runner 自身更短的超时仍生效。
 - 整链最多 1024 个跨合约调用；每个子调用 JSON 结果最多 64 KiB，整链事件 JSON 编码累计最多 1 MiB。保留每进程 1024 次宿主请求、stdout/stderr 各 1 MiB、宿主回复累计 1 MiB 等限制。
 
-默认 Object 的字段命名空间始终绑定当前实际执行地址。Call 是一个独立的 `core.ContractCaller` 能力，和 ObjectStore 一起按帧注入 Runner context；它们不暴露 Commit/Rollback，不注册成全局共享插件。
+默认 Object 的字段命名空间始终绑定当前实际执行地址。Call 是一个独立的 `capcall.ContractCaller` 能力，和 ObjectStore 一起按帧注入 Runner context；它们不暴露 Commit/Rollback，不注册成全局共享插件。
 
 ## 共享 Gas
 

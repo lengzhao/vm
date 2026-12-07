@@ -6,6 +6,8 @@
 
 Docker 路径复用相同的源码策略、ABI、Gas、双向 Host 协议、Object 与跨合约事务。失败、取消、输出超限或清理失败不提交事务及事件。不自动拉取镜像，不自动降级宿主。
 
+编译环境通过 builder/docker 显式选择，其 config.sandbox 负责容器配置；compiler/go 或 compiler/wasip1 只依赖 frontend 和 builder，不再接受 sandbox。builder/local 遇到 sandbox 会拒绝。
+
 ## 启用
 
 需要本机 Linux Docker daemon，macOS 可通过 Docker VM 运行。daemon 必须支持 cgroup 的 CPU/内存/PID 限制及默认 seccomp；daemon 和可信镜像属于管理员控制的信任边界。远程 daemon 的宿主挂载路径不由本项目同步，不支持把任意远程 Docker endpoint 当作可移植沙箱服务。
