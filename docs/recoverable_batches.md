@@ -1,6 +1,6 @@
 # 可恢复批次与独占写入（E2）
 
-E2 新增可选 `batch/recoverable` 和 `engine/recoverable`，使用 `state/bbolt` 的独占会话与原子回执。原 `core.Engine`、`BatchExecutor.ExecuteBatch`、`batch/ordered`、内存状态及默认配置不变。
+E2 新增可选 `batch/recoverable` 和 `app/recoverable`，使用 `state/bbolt` 的独占会话与原子回执。单次执行与 batch/ordered 仍可独立配置，应用组合使用 cap/app.App。
 
 ## 使用
 
@@ -13,16 +13,18 @@ state:
 batch:
   use: batch/recoverable
   config: {workers: 4, maxBatch: 1024, executionID: strict-process-gas1m-v1}
-  deps: {state: state, executor: engine, contracts: engine}
+  deps: {state: state, executor: vm, contracts: vm}
 app:
-  use: engine/recoverable
-  deps: {engine: engine, batch: batch}
+  use: app/recoverable
+  deps: {app: vm, batch: batch}
 ```
 
+导入 cap/batch，别名 capbatch；rt.App 来自完整恢复预设。
+
 ```go
-batch, ok := rt.Engine.(core.RecoverableBatchExecutor)
+batch, ok := rt.App.(capbatch.RecoverableBatchExecutor)
 if !ok { return fmt.Errorf("recoverable batches not configured") }
-items, err := batch.ExecuteRecoverableBatch(ctx, core.RecoverableBatchRequest{
+items, err := batch.ExecuteRecoverableBatch(ctx, capbatch.RecoverableBatchRequest{
     ID: "chain-1/block-100",
     Calls: requests,
 })
@@ -38,11 +40,11 @@ ID 是同一数据库中的幂等命名空间，长度 1–256 UTF-8 字节。wo
 
 部署产物必须存在、通过完整性及部署地址验证，并声明确定性保证。重放也需要产物身份可查询/校验。部署地址绑定清单，嵌套合约由 Engine 验证；配置须对整个调用树启用确定性产物策略，产物存储及可信插件不能被外部替换或绕过。指纹不是授权或代码来源认证；执行规则、时间/资源故障等确定性边界沿用 [D3](parallel_execution.md)。
 
-同 ID 的摘要或数量不一致时返回可 `errors.Is(err, core.ErrBatchIdentityConflict)` 判断的错误，不覆盖已有回执。空 Calls 可建立可重复查询的空批次。
+同 ID 的摘要或数量不一致时返回可 `errors.Is(err, capbatch.ErrBatchIdentityConflict)` 判断的错误，不覆盖已有回执。空 Calls 可建立可重复查询的空批次。
 
 ## 共享独占写入会话
 
-`core.RecoverableBatchStore.AcquireBatch(ctx, identity)` 返回 `BatchSession`，只暴露会话快照、Prefix、Finalize 和 Close。调度器不要求具体 bbolt 类型，也不要求它实现 Engine 或普通 StateStore。
+`capbatch.RecoverableBatchStore.AcquireBatch(ctx, identity)` 返回 `BatchSession`，只暴露会话快照、Prefix、Finalize 和 Close。调度器不要求具体 bbolt 类型，也不要求它实现 Engine 或普通 StateStore。
 
 状态层等待已打开的普通事务结束后授予会话；有会话等待时，新普通事务不插队。活动会话期间，普通 Begin 与其它会话在同一个后端门限等待，调用方 context 可取消等待。会话提供独立 MVCC 快照，窗口至多 workers 项并行推测，按输入序号验证和提交；冲突项仍顺序重执行一次。会话事务不能直接 Commit，必须经过 Finalize 原子写回执。
 

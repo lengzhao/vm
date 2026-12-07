@@ -2,7 +2,7 @@
 
 ## 能力与边界
 
-`state/bbolt` 可选提供 `core.StateBackupper.Backup(ctx, io.Writer)` 和 `core.StateInspector.StateStats(ctx)`。Engine、StateStore 契约不变；从 `rt.Result.Instances` 找到 state 实例后按这些窄接口断言。内存后端不伪装支持持久备份。
+`state/bbolt` 可选提供 `capstate.StateBackupper.Backup(ctx, io.Writer)` 和 `capstate.StateInspector.StateStats(ctx)`。capstate 为 cap/state 的导入别名；应用和 StateStore 不要求这些维护能力；从 `rt.Result.Instances` 找到 state 实例后按这些窄接口断言。内存后端不伪装支持持久备份。
 
 Backup 使用一致的 bbolt 读事务，包含所有已提交状态、批次身份、连续回执和 pending 标记，排除未提交快照。为避免 mmap 扩容和关闭死锁，备份/统计与 Commit、Finalize、Stop 通过同一门限串行；大库备份和统计会阻塞提交，应设置维护窗口。任意阻塞 Writer/同步磁盘 I/O 不能被 context 强制抢占；取消在阶段和写调用间检查，调用方负责 Writer 的期限及错误时丢弃半成品。Writer 不能回调同一个 store。
 

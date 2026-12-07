@@ -1,5 +1,8 @@
 # 执行环境详细设计
 
+> 历史设计快照：本文的接口、目录和兼容方案已被最终插件架构取代，不作为当前集成依据。当前 API 与职责见[架构](../architecture.md)、[插件指南](../plugins.md)和[开发者指南](../developer_guide.md)。
+
+
 ## 1. 概述
 
 当前执行环境实现为 **`Runner`**，不是历史文档中的复杂 `ExecutionEnvironment`。

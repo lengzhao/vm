@@ -10,10 +10,15 @@ import (
 	"reflect"
 	"time"
 
+	yaml "gopkg.in/yaml.v3"
+
 	"github.com/lengzhao/vm/assembly"
-	"github.com/lengzhao/vm/core"
+
+	capbatch "github.com/lengzhao/vm/cap/batch"
+	capdeployment "github.com/lengzhao/vm/cap/deployment"
+	capexecution "github.com/lengzhao/vm/cap/execution"
+	caphost "github.com/lengzhao/vm/cap/host"
 	_ "github.com/lengzhao/vm/plugins/all"
-	"gopkg.in/yaml.v3"
 )
 
 const source = `package main
@@ -55,23 +60,23 @@ func run(ctx context.Context, cfg assembly.Config) (err error) {
 		return err
 	}
 	defer func() { err = errors.Join(err, stop(rt)) }()
-	c, err := rt.Engine.Compile(ctx, source)
+	c, err := rt.App.Compile(ctx, source)
 	if err != nil {
 		return err
 	}
-	address, err := rt.Engine.Deploy(ctx, core.DeploymentRequest{Contract: c, Input: core.DeploymentInput{ChainID: "integration-demo", Sender: "alice", Nonce: 0}})
+	address, err := rt.App.Deploy(ctx, capdeployment.DeploymentRequest{Artifact: c, Input: capdeployment.DeploymentInput{ChainID: "integration-demo", Sender: "alice", Nonce: 0}})
 	if err != nil {
 		return err
 	}
 	// This demo declares a trusted identity. A real host verifies signatures and
 	// nonce BEFORE constructing CallContext; the VM does not authenticate alice.
-	sender := core.Address("alice")
-	cc := &core.CallContext{Sender: &sender}
-	request := core.RecoverableBatchRequest{ID: "demo-" + address, Calls: []core.ExecutionRequest{
+	sender := caphost.Address("alice")
+	cc := &caphost.CallContext{Sender: &sender}
+	request := capbatch.RecoverableBatchRequest{ID: "demo-" + address, Calls: []capexecution.ExecutionRequest{
 		{Address: address, Function: "Create", Args: []any{"greeting"}, CallContext: cc},
 		{Address: address, Function: "Read", Args: []any{"greeting"}, CallContext: cc},
 	}}
-	batch, ok := rt.Engine.(core.RecoverableBatchExecutor)
+	batch, ok := rt.App.(capbatch.RecoverableBatchExecutor)
 	if !ok {
 		return fmt.Errorf("preset must provide RecoverableBatchExecutor")
 	}
@@ -97,7 +102,7 @@ func run(ctx context.Context, cfg assembly.Config) (err error) {
 		return err
 	}
 	defer func() { err = errors.Join(err, stop(reopened)) }()
-	replay, err := reopened.Engine.(core.RecoverableBatchExecutor).ExecuteRecoverableBatch(ctx, request)
+	replay, err := reopened.App.(capbatch.RecoverableBatchExecutor).ExecuteRecoverableBatch(ctx, request)
 	if err != nil {
 		return err
 	}
@@ -107,7 +112,7 @@ func run(ctx context.Context, cfg assembly.Config) (err error) {
 	fmt.Printf("read=%s; reopened and replayed %d receipts\n", result[1].Result.Data, len(replay))
 	return nil
 }
-func validate(items []core.BatchItemResult) error {
+func validate(items []capbatch.BatchItemResult) error {
 	if len(items) != 2 {
 		return fmt.Errorf("expected two receipts")
 	}

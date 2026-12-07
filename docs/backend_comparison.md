@@ -48,7 +48,7 @@ Process 开发基线使用本机 Go 1.26.1 编译，不与 Go 1.26.9 的跨平�
 - `WithMemoryLimitPages` 限制 guest 线性内存；模块输入另限制字节数。JIT/解析和 Go 宿主内存仍由部署方管理，不能把同进程 Wasm 运行时当作 OS 总内存隔离。
 - `WithCloseOnContextDone` 可以终止无源码 Gas 插桩的 Wasm 死循环，但截止时间不是编译/验证的硬抢占，也不是指令 fuel。源码 Gas 与宿主 Gas 表继续适用，不信任任意来路的 Wasm 自报 Gas。
 - 真实 Go WASI 测试覆盖整数宽度（64 位）、int64/uint64 边界、事件与原生结果/Gas 一致、并发隔离、Object、跨合约共享事务、业务失败/OOG/DryRun 回滚、文件/网络/环境负例、内存和输出超限。
-- compiler/wasip1 默认只替换目标，编译仍发生于宿主；需要编译隔离时显式组合 `sandbox`。WASI 产物只被匹配的校验器和 Runner 接受，不提供静默降级。缓存指纹仍包含可信 VM 宿主的工具链/平台身份；WASI 可跨平台执行不代表在不同宿主上重编译会得到相同清单或部署地址。
+- compiler/wasip1 默认只替换目标，编译仍发生于宿主；需要编译隔离时显式依赖 `builder/docker`，sandbox 配置属于该 builder。WASI 产物只被匹配的校验器和 Runner 接受，不提供静默降级。缓存指纹仍包含可信 VM 宿主的工具链/平台身份；WASI 可跨平台执行不代表在不同宿主上重编译会得到相同清单或部署地址。
 
 因此，当前对不可信原生 Go 执行优先推荐 Docker 的 OS 边界；WASI 插件用于纯 Go 嵌入和后续受控优化验证。有界编译缓存已加入；尚未重测本页完整三后端性能矩阵，不能仅凭局部提速改变后端选择建议。常驻 guest runtime 未实现。
 

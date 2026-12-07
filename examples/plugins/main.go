@@ -8,7 +8,9 @@ import (
 	"os"
 
 	"github.com/lengzhao/vm/assembly"
-	"github.com/lengzhao/vm/core"
+
+	capdeployment "github.com/lengzhao/vm/cap/deployment"
+	capexecution "github.com/lengzhao/vm/cap/execution"
 	_ "github.com/lengzhao/vm/plugins/all"
 )
 
@@ -36,15 +38,15 @@ func main() {
 	}
 }
 func run(rt *assembly.Runtime) error {
-	c, err := rt.Engine.Compile(context.Background(), "package main\nfunc Add(a,b int)int{return a+b}")
+	c, err := rt.App.Compile(context.Background(), "package main\nfunc Add(a,b int)int{return a+b}")
 	if err != nil {
 		return err
 	}
-	a, err := rt.Engine.Deploy(context.Background(), core.DeploymentRequest{Contract: c, Input: core.DeploymentInput{ChainID: "test-chain", Sender: "alice"}})
+	a, err := rt.App.Deploy(context.Background(), capdeployment.DeploymentRequest{Artifact: c, Input: capdeployment.DeploymentInput{ChainID: "test-chain", Sender: "alice"}})
 	if err != nil {
 		return err
 	}
-	result, err := rt.Engine.Execute(context.Background(), core.ExecutionRequest{Address: a, Function: "Add", Args: []any{2, 3}})
+	result, err := rt.App.Execute(context.Background(), capexecution.ExecutionRequest{Address: a, Function: "Add", Args: []any{2, 3}})
 	if err != nil {
 		return err
 	}

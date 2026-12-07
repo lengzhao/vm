@@ -1,5 +1,8 @@
 # 合约存储与部署详细设计
 
+> 历史设计快照：本文的接口、目录和兼容方案已被最终插件架构取代，不作为当前集成依据。当前 API 与职责见[架构](../architecture.md)、[插件指南](../plugins.md)和[开发者指南](../developer_guide.md)。
+
+
 ## 核心契约
 
 存储和部署是独立能力。core 不再暴露包含同义 Get/Load 入口的 ContractManager：

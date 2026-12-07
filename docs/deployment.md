@@ -5,23 +5,21 @@
 ## 调用方式
 
 ```go
-input := core.DeploymentInput{
+input := capdeployment.DeploymentInput{
     ChainID: "chain-A",
-    Sender:  core.Address("alice"),
-    Nonce:   42,
-    Salt:    [32]byte{7},
+    Sender: caphost.Address("alice"),
+    Nonce: 42,
+    Salt: [32]byte{7},
 }
-address, err := rt.Engine.Deploy(ctx, core.DeploymentRequest{
-    Contract: compiled,
-    Input:    input,
+address, err := rt.App.Deploy(ctx, capdeployment.DeploymentRequest{
+    Artifact: artifact,
+    Input: input,
 })
 ```
 
-核心 `ContractDeployer` 只提供 `Deploy(context.Context, DeploymentRequest)`；缺少链标识或部署者会返回 `INVALID_REQUEST`。Nonce 允许 0；未显式指定 Salt 等价于 32 字节全零。原生部署不修改输入产物的 Address、ExecutablePath 或 Deployment。
+导入 cap/deployment 与 cap/host。ContractDeployer 只提供 Deploy(context.Context, DeploymentRequest)。链标识和部署者必填，Nonce 允许 0，未指定 Salt 是全零。部署不修改输入 Artifact；代码没有 Address 或 Deployment 字段。需要部署对象时通过 ContractReader.Get 读取 Contract。
 
-根包提供 `engine.DeployWithInput(compiled, input)` 和 `engine.DeployContext(ctx, compiled, input)`；可先用 `vm.DeriveDeploymentAddress(input, compiled.ManifestSHA256)` 预测地址。根包兼容门面部署成功后仍更新传入产物的 Address、ExecutablePath、Deployment。
-
-旧 `engine.Deploy(compiled)` 与 ContractManager.Deploy 使用固定本地域 `ChainID="vm-local-v1"`、`Sender="local"`、Nonce=0、Salt=0。同一产物重复调用返回同一地址，重试不创建新部署；链集成应使用显式输入入口。
+地址预测使用 plugins/deployment.DeriveAddress(input, artifact.ManifestSHA256)。没有隐式本地域、便利部署方法或自动修改输入的旧门面。
 
 ## 地址编码
 
@@ -44,27 +42,19 @@ contract_fcef3323949e2c2397b5761bc412e1282e402308fcb0f75b2cb89d38e832aee8
 
 ## 记录与一致性
 
-`CompiledContract.Deployment` 与 metadata.json 的 `deployment` 保存：
+`cap/contract.Contract` 嵌入 `*cap/artifact.Artifact`，并单独持有 Address 和 `*cap/deployment.DeploymentRecord`。部署记录保存 version、input、artifact_sha256。deployment/validator 实现 ContractValidator，检查部署规则版本、产物摘要与派生地址。policy/artifact 独立负责代码接受；执行内核必须依赖两种验证能力。
 
-- `version`：部署规则版本。
-- `input`：ChainID、Sender、Nonce、Salt（JSON 中 Salt 为固定数组）。
-- `artifact_sha256`：产物的 ManifestSHA256。
-
-声明了部署记录时，完整性检查要求其产物摘要与编译清单一致，并重新派生地址与加载的 Address 比较。未知部署版本返回 `UNSUPPORTED_VERSION`；摘要或地址不一致返回 `ARTIFACT_INTEGRITY`。有地址的产物进入内建 native validator / Runner 时必须携带部署输入；旧本地时间地址需要重新部署。
-
-部署字段独立于编译清单，因此一个可信产物可以使用不同输入部署多次。DeployTime、StoragePath 仅为本地诊断元数据，不参与部署身份，也不作为合约链上上下文。
+部署绑定保存在 `deployments/<address>.json`；代码保存在 `.artifacts/<manifest_sha256>/{code.json,artifact}`。多个地址可以共享同一份代码。
 
 ## 仅创建与冲突
 
-默认 Deployer 消费 `ContractCreator.Create(ctx, address, artifact)` 和 ArtifactValidator，不依赖读接口或可覆盖的 Put。存储插件可以同时实现 Creator 与 Put/Get；`ContractStore` 仍只组合 Put/Get，消费者按所需窄接口声明依赖。
+ContractCreator.Create(ctx, address, contract) 是唯一写入部署绑定的能力；ContractStore 组合 Create/Get。没有 Put 或覆盖操作，没有旧布局读取或自动迁移。
 
-内建文件存储的 Create 验证输入并发布完整非空目录：
+- 地址不存在：发布完整绑定。
+- 已存在且代码与部署身份相同：验证后幂等成功，不重写。
+- 内容不同或已有记录损坏：返回 DEPLOYMENT_CONFLICT，保留已有记录。
 
-- 地址不存在：完整快照原子发布。
-- 已存在且清单、内容、部署身份相同：验证后成功返回，不重写文件或部署时间。
-- 已有其他内容，或旧记录已损坏：返回 `DEPLOYMENT_CONFLICT`，保留原记录，不修复、不覆盖。
-
-多个 Create 实例并发发布时只有一个完整目录胜出，其他调用验证获胜记录后按上述规则处理。原有 Put 的同地址完整替换语义保留；跨实例 Put、外部直接修改文件及其与 Create 的混合写入仍需外部协调。当前不提供断电恢复或全链状态事务。
+代码仓库 Describe/Open 与地址查询分离，PutArtifact 仅导入不可变代码，不允许替换部署绑定。并发创建遵循上述幂等与冲突规则；外部直接修改文件不在可信存储保证之内。
 
 ## 集成边界
 

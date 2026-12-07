@@ -1,63 +1,42 @@
-// Package main 演示虚拟机基本用法
 package main
 
 import (
+	"context"
 	"fmt"
-	"log"
-	"os"
-	"path/filepath"
-	"time"
-
 	"github.com/lengzhao/vm"
+	"github.com/lengzhao/vm/assembly"
+	"github.com/lengzhao/vm/cap/deployment"
+	"github.com/lengzhao/vm/cap/execution"
+	_ "github.com/lengzhao/vm/plugins/all"
+	"log"
 )
 
 func main() {
-	dir := filepath.Join(os.TempDir(), "lengzhao-vm-example-usage")
-	_ = os.RemoveAll(dir)
-
-	config := vm.VMConfig{
-		MaxGasLimit:          1000000,
-		EnableSecurityChecks: true,
-		EnableGasMetering:    true,
-		ExecutionTimeout:     time.Second * 30,
-		ContractStorageDir:   dir,
+	if err := run(); err != nil {
+		log.Fatal(err)
 	}
-
-	engine := vm.NewVMEngine(config)
-	fmt.Printf("创建虚拟机: %s\n", engine.String())
-
-	// 合约源码不要包含 main，由编译器生成入口
-	sourceCode := `
-package main
-
-func Add(a, b int) int {
-	return a + b
 }
+func run() error {
+	ctx := context.Background()
+	cfg := assembly.DefaultConfig(assembly.Options{ContractStorageDir: "./contracts", EnableSecurityChecks: true, EnableGasMetering: true, MaxGasLimit: 1000000})
 
-func GetBalance() int {
-	return 1000
-}
-`
-
-	fmt.Println("正在编译合约...")
-	compiled, err := engine.Compile(sourceCode)
+	rt, err := vm.Open(ctx, cfg)
 	if err != nil {
-		log.Fatalf("编译失败: %v", err)
+		return err
 	}
-	fmt.Printf("合约编译成功: %s\n", compiled.ExecutablePath)
-
-	fmt.Println("正在部署合约...")
-	address, err := engine.Deploy(compiled)
+	defer rt.Stop(context.Background())
+	code, err := rt.App.Compile(ctx, "package main\nfunc Add(a,b int)int{return a+b}")
 	if err != nil {
-		log.Fatalf("部署失败: %v", err)
+		return err
 	}
-	fmt.Printf("合约部署成功: %s\n", address)
-
-	fmt.Println("正在执行 Add(10, 20)...")
-	result, err := engine.Execute(address, "Add", 10, 20)
+	address, err := rt.App.Deploy(ctx, deployment.DeploymentRequest{Artifact: code, Input: deployment.DeploymentInput{ChainID: "example", Sender: "alice"}})
 	if err != nil {
-		log.Fatalf("执行失败: %v", err)
+		return err
 	}
-	fmt.Printf("执行结果: %s\n", string(result))
-	fmt.Printf("Gas 消耗: %d\n", engine.GetGasConsumed())
+	out, err := rt.App.Execute(ctx, execution.ExecutionRequest{Address: address, Function: "Add", Args: []any{2, 3}})
+	if err != nil {
+		return err
+	}
+	fmt.Println(string(out.Data))
+	return nil
 }

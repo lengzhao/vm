@@ -8,14 +8,22 @@ import (
 	"testing"
 
 	"github.com/lengzhao/pluginkit"
+
 	"github.com/lengzhao/vm/assembly"
-	"github.com/lengzhao/vm/core"
+
+	capartifact "github.com/lengzhao/vm/cap/artifact"
+	capcompiler "github.com/lengzhao/vm/cap/compiler"
+	capcontract "github.com/lengzhao/vm/cap/contract"
+	capdeployment "github.com/lengzhao/vm/cap/deployment"
+	capexecution "github.com/lengzhao/vm/cap/execution"
+	cappolicy "github.com/lengzhao/vm/cap/policy"
+	capprotocol "github.com/lengzhao/vm/cap/protocol"
 	policyplugin "github.com/lengzhao/vm/plugins/policy"
 )
 
 type compileOnly struct{}
 
-func (compileOnly) Compile(context.Context, string) (*core.CompiledContract, error) {
+func (compileOnly) Compile(context.Context, string) (*capartifact.Artifact, error) {
 	return nil, rejected
 }
 
@@ -23,54 +31,54 @@ type reviewOnly struct{}
 
 func (reviewOnly) Review(string) error { return rejected }
 
-type customDeterministic struct{ core.SourcePolicy }
+type customDeterministic struct{ cappolicy.SourcePolicy }
 
 func (customDeterministic) ID() string { return "test-strict-v2" }
-func (customDeterministic) Guarantees() core.PolicyGuarantees {
-	return core.PolicyGuarantees{Deterministic: true}
+func (customDeterministic) Guarantees() capartifact.PolicyGuarantees {
+	return capartifact.PolicyGuarantees{Deterministic: true}
 }
 
 type reviewerDeps struct {
-	Reviewer core.SecurityReviewer `json:"reviewer"`
+	Reviewer cappolicy.SecurityReviewer `json:"reviewer"`
 }
 
 func init() {
-	pluginkit.Register("test/compile-only", func(testConfig) (core.ContractCompiler, error) { return compileOnly{}, nil })
-	pluginkit.Register("test/review-only", func(testConfig) (core.SecurityReviewer, error) { return reviewOnly{}, nil })
-	pluginkit.Register("test/custom-deterministic", func(_ testConfig, d reviewerDeps) (core.SourcePolicy, error) {
+	pluginkit.Register("test/compile-only", func(testConfig) (capcompiler.ContractCompiler, error) { return compileOnly{}, nil })
+	pluginkit.Register("test/review-only", func(testConfig) (cappolicy.SecurityReviewer, error) { return reviewOnly{}, nil })
+	pluginkit.Register("test/custom-deterministic", func(_ testConfig, d reviewerDeps) (cappolicy.SourcePolicy, error) {
 		p, err := policyplugin.New(policyplugin.Config{Deterministic: true}, policyplugin.Deps{Reviewer: d.Reviewer})
 		return customDeterministic{SourcePolicy: p}, err
 	})
-	pluginkit.Register("test/memory-store", func(testConfig) (core.ContractStore, error) {
-		return &memoryStore{records: map[string]core.CompiledContract{}}, nil
+	pluginkit.Register("test/memory-store", func(testConfig) (capcontract.ContractStore, error) {
+		return &memoryStore{records: map[string]capcontract.Contract{}}, nil
 	})
 }
 func TestCompileOnlyPluginIsSufficient(t *testing.T) {
-	cfg := assembly.DefaultConfig(core.VMConfig{ContractStorageDir: t.TempDir()})
+	cfg := assembly.DefaultConfig(assembly.Options{ContractStorageDir: t.TempDir()})
 	cfg.Plugins["compiler"] = map[string]any{"use": "test/compile-only"}
 	rt, err := assembly.Build(context.Background(), cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer rt.Stop(context.Background())
-	if _, err := rt.Engine.Compile(context.Background(), "source"); !errors.Is(err, rejected) {
+	if _, err := rt.App.Compile(context.Background(), "source"); !errors.Is(err, rejected) {
 		t.Fatal(err)
 	}
 }
 func TestReviewerNeedsNoAllowlistMethods(t *testing.T) {
-	cfg := assembly.DefaultConfig(core.VMConfig{EnableSecurityChecks: true, ContractStorageDir: t.TempDir()})
+	cfg := assembly.DefaultConfig(assembly.Options{EnableSecurityChecks: true, ContractStorageDir: t.TempDir()})
 	cfg.Plugins["security"] = map[string]any{"use": "test/review-only"}
 	rt, err := assembly.Build(context.Background(), cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer rt.Stop(context.Background())
-	if _, err := rt.Engine.GenerateABI(context.Background(), "source"); !errors.Is(err, rejected) {
+	if _, err := rt.App.GenerateABI(context.Background(), "source"); !errors.Is(err, rejected) {
 		t.Fatal(err)
 	}
 }
 func TestCustomDeterminismAndIndependentStore(t *testing.T) {
-	cfg := assembly.DefaultConfig(core.VMConfig{RequireDeterminism: true, ContractStorageDir: t.TempDir()})
+	cfg := assembly.DefaultConfig(assembly.Options{RequireDeterminism: true, ContractStorageDir: t.TempDir()})
 	cfg.Plugins["policy"] = map[string]any{"use": "test/custom-deterministic", "deps": map[string]any{"reviewer": "security"}}
 	// Storage exposes independent read/write/create capabilities, without deployment policy.
 	cfg.Plugins["contracts"] = map[string]any{"use": "test/memory-store"}
@@ -79,26 +87,26 @@ func TestCustomDeterminismAndIndependentStore(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer rt.Stop(context.Background())
-	c, err := rt.Engine.Compile(context.Background(), "package main\nfunc Answer() int{return 7}")
+	c, err := rt.App.Compile(context.Background(), "package main\nfunc Answer() int{return 7}")
 	if err != nil {
 		t.Fatal(err)
 	}
 	path := c.ExecutablePath
-	a, err := rt.Engine.Deploy(context.Background(), core.DeploymentRequest{Contract: c, Input: core.DeploymentInput{ChainID: "test-chain", Sender: "alice"}})
+	a, err := rt.App.Deploy(context.Background(), capdeployment.DeploymentRequest{Artifact: c, Input: capdeployment.DeploymentInput{ChainID: "test-chain", Sender: "alice"}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.Address != "" || c.ExecutablePath != path {
+	if c.ExecutablePath != path {
 		t.Fatal("business pipeline mutated compiler output")
 	}
-	got, err := rt.Engine.Get(context.Background(), a)
+	got, err := rt.App.Get(context.Background(), a)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got.SourcePolicy != "test-strict-v2" || !got.Guarantees.Deterministic {
 		t.Fatalf("lost policy contract: %+v", got)
 	}
-	out, err := rt.Engine.Execute(context.Background(), core.ExecutionRequest{Address: a, Function: "Answer"})
+	out, err := rt.App.Execute(context.Background(), capexecution.ExecutionRequest{Address: a, Function: "Answer"})
 	if err != nil || string(out.Data) != "7" {
 		t.Fatalf("%+v %v", out, err)
 	}
@@ -106,10 +114,10 @@ func TestCustomDeterminismAndIndependentStore(t *testing.T) {
 
 type memoryStore struct {
 	mu      sync.Mutex
-	records map[string]core.CompiledContract
+	records map[string]capcontract.Contract
 }
 
-func (s *memoryStore) Put(ctx context.Context, a string, c *core.CompiledContract) error {
+func (s *memoryStore) Put(ctx context.Context, a string, c *capcontract.Contract) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -118,7 +126,7 @@ func (s *memoryStore) Put(ctx context.Context, a string, c *core.CompiledContrac
 	s.records[a] = *c
 	return nil
 }
-func (s *memoryStore) Get(ctx context.Context, a string) (*core.CompiledContract, error) {
+func (s *memoryStore) Get(ctx context.Context, a string) (*capcontract.Contract, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -131,7 +139,7 @@ func (s *memoryStore) Get(ctx context.Context, a string) (*core.CompiledContract
 	return &c, nil
 }
 
-func (s *memoryStore) Create(ctx context.Context, address string, c *core.CompiledContract) error {
+func (s *memoryStore) Create(ctx context.Context, address string, c *capcontract.Contract) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -140,7 +148,7 @@ func (s *memoryStore) Create(ctx context.Context, address string, c *core.Compil
 	if existing, ok := s.records[address]; ok {
 		sameDeployment := (existing.Deployment == nil && c.Deployment == nil) || (existing.Deployment != nil && c.Deployment != nil && *existing.Deployment == *c.Deployment)
 		if existing.ManifestSHA256 != c.ManifestSHA256 || !sameDeployment {
-			return &core.ExecutionError{Code: core.CodeDeploymentConflict, Message: "already exists"}
+			return &capprotocol.ExecutionError{Code: capdeployment.CodeDeploymentConflict, Message: "already exists"}
 		}
 		return nil
 	}

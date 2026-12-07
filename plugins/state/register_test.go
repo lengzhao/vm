@@ -6,15 +6,16 @@ import (
 
 	"github.com/lengzhao/pluginkit"
 	"github.com/lengzhao/pluginkit/build"
-	"github.com/lengzhao/vm/core"
+
+	capstate "github.com/lengzhao/vm/cap/state"
 	_ "github.com/lengzhao/vm/plugins/all"
 )
 
 type config struct{}
 type deps struct {
-	State core.StateStore `json:"state"`
+	State capstate.StateStore `json:"state"`
 }
-type consumer struct{ store core.StateStore }
+type consumer struct{ store capstate.StateStore }
 
 func init() {
 	pluginkit.Register("test/state-consumer", func(_ config, d deps) (*consumer, error) { return &consumer{store: d.State}, nil })
@@ -34,7 +35,7 @@ func TestStatePluginGraph(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer tx.Rollback()
-	key := core.StateKey{Contract: "contract", Key: "count"}
+	key := capstate.StateKey{Contract: "contract", Key: "count"}
 	if err := tx.Set(ctx, key, []byte("1")); err != nil {
 		t.Fatal(err)
 	}
@@ -51,7 +52,7 @@ func TestStatePluginGraph(t *testing.T) {
 		t.Fatalf("Get=%q %v %v", value, ok, err)
 	}
 	// Distinct graph builds do not share a global mutable store.
-	other, _, err := build.Build[core.StateStore](ctx, cfg, "state")
+	other, _, err := build.Build[capstate.StateStore](ctx, cfg, "state")
 	if err != nil {
 		t.Fatal(err)
 	}

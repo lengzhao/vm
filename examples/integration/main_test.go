@@ -2,12 +2,14 @@ package main
 
 import (
 	"context"
-	"github.com/lengzhao/vm/assembly"
-	"gopkg.in/yaml.v3"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	yaml "gopkg.in/yaml.v3"
+
+	"github.com/lengzhao/vm/assembly"
 )
 
 func TestOwnedRecoverableIntegration(t *testing.T) {

@@ -7,44 +7,49 @@ import (
 
 	"github.com/lengzhao/pluginkit"
 	"github.com/lengzhao/pluginkit/build"
+
 	"github.com/lengzhao/vm/assembly"
-	"github.com/lengzhao/vm/core"
+
+	capdeployment "github.com/lengzhao/vm/cap/deployment"
+	capexecution "github.com/lengzhao/vm/cap/execution"
+	caphost "github.com/lengzhao/vm/cap/host"
+	capstate "github.com/lengzhao/vm/cap/state"
 	stateplugin "github.com/lengzhao/vm/plugins/state"
 )
 
 type beginOnlyState struct {
-	backend core.StateStore
+	backend capstate.StateStore
 	begins  atomic.Int64
 }
 
-func (s *beginOnlyState) Begin(ctx context.Context) (core.StateTransaction, error) {
+func (s *beginOnlyState) Begin(ctx context.Context) (capstate.StateTransaction, error) {
 	s.begins.Add(1)
 	return s.backend.Begin(ctx)
 }
 func init() {
-	pluginkit.Register("test/begin-only-state", func(testConfig) (core.StateStore, error) {
+	pluginkit.Register("test/begin-only-state", func(testConfig) (capstate.StateStore, error) {
 		s, err := stateplugin.New(stateplugin.Config{})
 		return &beginOnlyState{backend: s}, err
 	})
 }
 func TestEngineAcceptsBeginOnlyStatePlugin(t *testing.T) {
 	ctx := context.Background()
-	cfg := assembly.DefaultConfig(core.VMConfig{ContractStorageDir: t.TempDir()})
+	cfg := assembly.DefaultConfig(assembly.Options{ContractStorageDir: t.TempDir()})
 	cfg.Plugins["state"] = map[string]any{"use": "test/begin-only-state"}
 	rt, err := assembly.Build(ctx, cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer rt.Stop(ctx)
-	c, err := rt.Engine.Compile(ctx, `package main;import "github.com/lengzhao/vm/contractapi";func F()error{return contractapi.DefaultObject().Set("x",[]byte("y"))}`)
+	c, err := rt.App.Compile(ctx, `package main;import "github.com/lengzhao/vm/contractapi";func F()error{return contractapi.DefaultObject().Set("x",[]byte("y"))}`)
 	if err != nil {
 		t.Fatal(err)
 	}
-	address, err := rt.Engine.Deploy(ctx, core.DeploymentRequest{Contract: c, Input: core.DeploymentInput{ChainID: "test", Sender: "alice"}})
+	address, err := rt.App.Deploy(ctx, capdeployment.DeploymentRequest{Artifact: c, Input: capdeployment.DeploymentInput{ChainID: "test", Sender: "alice"}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := rt.Engine.Execute(ctx, core.ExecutionRequest{Address: address, Function: "F"}); err != nil {
+	if _, err := rt.App.Execute(ctx, capexecution.ExecutionRequest{Address: address, Function: "F"}); err != nil {
 		t.Fatal(err)
 	}
 	s, ok := build.GetByID[*beginOnlyState](rt.Result, "state")
@@ -56,7 +61,7 @@ func TestEngineAcceptsBeginOnlyStatePlugin(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer tx.Rollback()
-	value, exists, err := tx.Get(ctx, core.StateKey{Contract: core.Address(address), Key: "x"})
+	value, exists, err := tx.Get(ctx, capstate.StateKey{Contract: caphost.Address(address), Key: "x"})
 	if err != nil || !exists || string(value) != "y" {
 		t.Fatalf("state=%q %v %v", value, exists, err)
 	}

@@ -3,15 +3,19 @@ package deployment
 
 import (
 	"github.com/lengzhao/pluginkit"
-	"github.com/lengzhao/vm/core"
-	impl "github.com/lengzhao/vm/internal/deployment"
+
+	capcontract "github.com/lengzhao/vm/cap/contract"
+	capdeployment "github.com/lengzhao/vm/cap/deployment"
+	cappolicy "github.com/lengzhao/vm/cap/policy"
 )
 
 type Config struct{}
 type Deps struct {
-	Store     core.ContractCreator   `json:"store"`
-	Validator core.ArtifactValidator `json:"validator"`
+	Store     capcontract.ContractCreator `json:"store"`
+	Validator cappolicy.ArtifactValidator `json:"validator"`
 }
 
-func New(_ Config, d Deps) (core.ContractDeployer, error) { return impl.New(d.Store, d.Validator) }
-func init()                                               { pluginkit.Register("deployment/default", New) }
+func New(_ Config, d Deps) (capdeployment.ContractDeployer, error) {
+	return NewDeployer(d.Store, d.Validator)
+}
+func init() { pluginkit.Register("deployment/default", New) }

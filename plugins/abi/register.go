@@ -3,11 +3,11 @@ package abi
 
 import (
 	"github.com/lengzhao/pluginkit"
-	"github.com/lengzhao/vm/core"
-	impl "github.com/lengzhao/vm/internal/abigen"
+
+	capcompiler "github.com/lengzhao/vm/cap/compiler"
 )
 
 type Config struct{}
 
-func New(Config) (core.ABIGenerator, error) { return impl.New(), nil }
-func init()                                 { pluginkit.Register("abi/go", New) }
+func New(Config) (capcompiler.ABIGenerator, error) { return NewGenerator(), nil }
+func init()                                        { pluginkit.Register("abi/go", New) }

@@ -3,22 +3,23 @@ package objects
 
 import (
 	"fmt"
+
 	"github.com/lengzhao/pluginkit"
-	"github.com/lengzhao/vm/core"
-	impl "github.com/lengzhao/vm/internal/objects"
+
+	capobjects "github.com/lengzhao/vm/cap/objects"
 )
 
-func NewOwner(struct{}) (core.ObjectAuthorizer, error) { return impl.OwnerPolicy{}, nil }
+func NewOwner(struct{}) (capobjects.ObjectAuthorizer, error) { return OwnerPolicy{}, nil }
 
 type Deps struct {
-	Authorizer core.ObjectAuthorizer `json:"authorizer"`
+	Authorizer capobjects.ObjectAuthorizer `json:"authorizer"`
 }
 
-func New(_ struct{}, d Deps) (core.ObjectService, error) {
+func New(_ struct{}, d Deps) (capobjects.ObjectService, error) {
 	if d.Authorizer == nil {
 		return nil, fmt.Errorf("object authorizer required")
 	}
-	return impl.New(d.Authorizer), nil
+	return NewService(d.Authorizer), nil
 }
 func init() {
 	pluginkit.Register("objects/owner", NewOwner)

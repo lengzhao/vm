@@ -1,137 +1,27 @@
-# 智能合约虚拟机架构设计文档
+# Go 合约 VM 架构
 
-## 1. 项目概述
+公共契约在 `cap/`，实现、Config/Deps、构造、注册和测试共包位于 `plugins/`，`assembly/` 负责配置图和生命周期，`contractapi/` 是合约侧 SDK。根 `vm.Open(ctx, assembly.Config)` 返回 `*assembly.Runtime`，不隐式导入插件；不存在 core、compat 或 engine 别名层。
 
-### 1.1 项目背景
-本项目旨在构建一个基于 Golang 的智能合约虚拟机（Smart Contract Virtual Machine），允许开发者直接使用原生 Golang 代码编写智能合约，而非传统的编译后二进制格式或特定领域语言（DSL）。
+## 构建平面
 
-### 1.2 设计理念
-- **源码即合约**：智能合约本身就是 Golang 代码，而不是二进制程序
-- **安全优先**：通过关键字限制和导入控制确保执行安全性
-- **开发友好**：降低智能合约开发门槛，让熟悉 Go 语言的开发者无缝接入
-- **可执行流水线优先**：先打通 Compile → Deploy → Execute，再演进复杂沙箱与 Host Runtime
+`frontend/go` 负责源码策略、ABI、Gas 画像与插桩、入口生成。`compiler/go` 与 `compiler/wasip1` 必须显式依赖 Frontend 和 Builder；编译器不接收工具链或沙箱配置。`builder/local` 与 `builder/docker` 独立负责探测及构建；local 拒绝 sandbox，Docker 要求 sandbox 配置。目标平台和构建环境分开，BuilderID 为必填的构建身份。
 
-## 2. 系统架构
+`cap/artifact.Artifact` 是不含 Address、Deployment 的代码数据，ExecutablePath 仅是本地物化位置。代码身份为清单摘要。`cap/contract.Contract` 嵌入 `*Artifact`，另有 Address 和 `*DeploymentRecord`；部署绑定不反向修改输入代码。
 
-### 2.1 总体架构
-当前以 PluginKit 构建完整依赖图，编译与执行能力通过接口注入。注册、Config/Deps 和依赖排序复用 PluginKit；详见 [插件指南](plugins.md)。运行流水线如下：
+## 执行平面
 
-```mermaid
-flowchart TD
-    Source[Go 合约源码] --> Validate[AST 校验]
-    Validate --> ABI[生成 ABI]
-    ABI --> Profile[生成 GasProfile]
-    ABI --> Gas[注入 contractapi.ConsumeGas 与入口]
-    Gas --> Build[go build 编译产物]
-    Profile --> Build
-    Build --> Store[Deployer 分配地址并委托 ContractStore]
-    Store --> Execute[VMEngine.Execute / EstimateGas]
-    Execute --> Runner[ProcessRunner]
-    Runner --> Result[返回结果与 Gas]
-```
+`execution/default` 管理完整调用树，依赖 contracts、runner、代码接受 validator 和部署绑定 binding；后两者分别是 `ArtifactValidator` 与 `ContractValidator`，不能互相替代。内核只接收 ReadWriter，不掌握 Commit/Rollback 或 StateStore。
 
-### 2.2 核心边界
+`executor/default` 拥有 Begin/Commit/Rollback：执行成功才提交，模拟始终回滚。批次服务直接消费事务执行能力并控制有序提交或恢复；恢复状态与回执在同一事务中持久化。对象作用域绑定属于 objects，不属于状态后端。
 
-保留并明确以下边界：
+## 应用与生命周期
 
-1. **core.Engine**：业务门面组合，所有操作显式接收 context；根 VMEngine 适配旧 API
-2. **ContractCompiler**：仅 Compile(ctx, source)，源码到 `CompiledContract`
-3. **Runner**：执行已编译合约产物
-4. **ContractDeployer / ContractStore**：部署规则与地址分配、产物 Put/Get 存储分别负责
-5. **ABIGenerator**：从 AST 提取 ABI，作为编译流水线一环
-6. **SecurityReviewer**：仅 Review；内建实现审查导入、危险节点和包级可变状态
-7. **GasMetering**：每次调用独立计量；GasProfileBuilder 与 GasEstimator 为同一 Profiler 的窄视图；EstimateGas 静态 + DryRun
-8. **ArtifactValidator**：独立校验产物策略 ID 与执行保证；确定性不绑定固定策略 ID
+`query/default` 组合 ABI 与估算。`app/default` 组合业务能力；`app/batched`、`app/recoverable` 通过 `app` 和 `batch` 依赖增加批次能力，没有 `engine/*` 注册。默认根 ID 为 `vm`。`Runtime.App` 是 `cap/app.App`；`assembly.Options` 仅用于生成 DefaultConfig。专用能力根使用 `BuildAs[T]`。
 
-### 2.3 当前阶段后置能力
-以下能力保留设计方向，但不作为当前主链路阻塞项：
-- Wasmtime/TinyGo 等额外后端扩展（D1 Docker 与 D2 WASI/wazero 已可选接入，见 [后端比较](backend_comparison.md)）
-- 链级共识/重组与完整链恢复协议（多 Object/owner 已作为 E3 可选插件提供，见 [对象模型](objects.md)；E1 可选持久化见 [持久化状态](persistent_state.md)）
-- 合约升级、面向持久化链状态的生产调度集成（D3 可选 MVCC / 有序并行插件已实现，见 [有序并行执行](parallel_execution.md)）
-- TinyGo 作为默认构建器（当前默认 `go build`，可后续切换）
+构造不获取活动资源；图完成后按依赖序 Start，失败逆序回滚。`Runtime.Stop(ctx)` 逆序停止，取消时保留未完成项供重试。业务操作贯穿调用者 context，每次结果携带 Gas 和事件，无最近结果 getter。
 
-## 3. 安全机制
+## 存储不变量
 
-### 3.1 导入控制
-合约只能导入白名单包：
-- `fmt`、`strconv`、`math`、`time`、`errors`
-- `github.com/lengzhao/vm/contractapi`（合约侧默认库）
-- **禁止** `github.com/lengzhao/vm`（宿主根包）
+代码保存在 `.artifacts/<id>/{code.json,artifact}`；部署绑定保存在 `deployments/<address>.json`。ContractStore 仅组合 Create/Get；相同绑定幂等，冲突拒绝，不覆盖、不读取旧布局。代码仓库独立提供 Describe/Open。
 
-### 3.2 危险构造禁止
-通过 AST 拒绝：
-- `unsafe`、`go`、`select`、`chan`、`goto`、`map`、`cap`
-- 包级可变全局变量（`var`）；常量允许
-
-### 3.3 Gas 计费（已实现）
-- 执行入口固定基础 Gas（10）；函数入口 / 循环迭代各 1
-- 编译期注入 `contractapi.ConsumeGas`；只读上下文与 `Log` 按表扣费
-- Deploy 落盘 `gas_profile.json`；`EstimateGas` 支持静态启发式估算与可选 DryRun
-- 子进程通过 `VM_GAS_LIMIT` 接收上限，结果 JSON 回报消耗
-- 默认 Object、多对象生命周期及跨合约 Call 已计费；静态估算不保证上界。
-
-### 3.4 执行隔离（MVP）
-- 使用独立进程 + 超时执行
-- 子进程仅注入最小环境（`PATH` + `VM_*`），不继承完整宿主环境
-- 可选 Docker 编译与执行沙箱：禁网、只读文件边界、CPU/内存/PID/tmpfs 配额；ProcessRunner 保持开发用途
-
-### 3.5 编译缓存
-- 产物路径按源码、策略 ID、实际注入代码、生成入口和 `compilerBuildID` 指纹命名；命中则跳过 `go build`
-- 构建时内嵌 `contractapi` 源码（`//go:embed`），本地 `replace`，无需每次 `go mod tidy`
-
-## 4. 模块与目录
-
-代码按契约、插件、装配与兼容入口分层。internal/compat 适配旧接口，internal/builtin 仅保存历史回归测试；业务实现按能力独立分包。core.Engine 不要求 Stop，assembly 处理可选 Start(ctx)/Stop(ctx)；根包保留旧 Stop()。
-
-```text
-vm/
-├── vm.go / types.go    # 兼容 API 与 core 类型别名
-├── core/               # 公共类型和能力接口
-├── plugins/            # ABI / 策略 / Gas / 编译 / 存储 / Runner / Engine
-├── assembly/           # PluginKit 构建、默认图与生命周期
-├── internal/           # compiler/security/policy/gas/abigen/storage/deployment/process/engine
-├── presets/            # YAML 插件图
-├── contractapi/        # 独立的合约侧 API
-├── abi/                # ABI schema 与提取
-├── examples/plugins/   # 配置装配示例
-└── docs/
-```
-
-## 5. 执行与数据交互
-
-### 5.1 合约源码约束
-- 合约源码不得包含 `main`；由编译器生成入口
-- 仅支持导出函数作为可调用接口
-
-### 5.2 调用格式
-Runner 通过 stdin 传入 JSON：
-
-```json
-{
-  "version": 3,
-  "function": "Add",
-  "args": [10, 20]
-}
-```
-
-合约 stdout 返回：
-
-```json
-{
-  "version": 3,
-  "ok": true,
-  "result": 30,
-  "gas": 11
-}
-```
-
-## 6. 详细设计文档参考
-
-- [模块化架构设计](modular_architecture_design.md)
-- [合约处理流程](detailed_design/contract_processing_flow.md)
-- [虚拟机执行引擎详细设计](detailed_design/vm_engine_detailed_design.md)
-- [执行环境设计](execution_environment.md)
-- [默认库接口规范](default_library.md)
-- [安全审查规范](security_review.md)
-- [Gas计费机制](gas_metering.md)
-- [ABI生成与关键字处理](abi_generation.md)
+完整调用树成功才提交；失败丢弃事件；提交不确定时隔离后端并重开核对。时间与资源故障不等于确定性业务失败。详见 [插件指南](plugins.md)、[产物](artifact_manifest.md)、[部署](deployment.md)。

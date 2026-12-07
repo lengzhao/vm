@@ -14,7 +14,7 @@
 - 包级重定义预声明名称会被拒绝，以免覆盖入口依赖的 bool/string/any/len/true/nil 等含义。入口导入与局部变量使用 __vm 内部名称，合约参数 req/err/result/_ 不产生冲突。
 - RequireDeterminism 在这份类型集合上继续收紧，例如拒绝浮点，详见确定性策略文档。
 
-ABI JSON 顶层必须包含 `"version":1`。协议版本同时保存在 CompiledContract 与 metadata.json 的 protocol_version 字段；Store、Load、Runner 都检查版本。B3 的[产物清单](artifact_manifest.md)另外校验二进制、ABI 与元数据摘要；标签和摘要都不代替来源认证。
+ABI JSON 顶层必须包含 `"version":1`。协议版本保存在 cap/artifact.Artifact 及代码仓库 code.json 元数据的 ProtocolVersion 字段；存储读取、代码 validator 和 Runner 都检查版本。B3 的[产物清单](artifact_manifest.md)另外校验二进制、ABI 与元数据摘要；标签和摘要都不代替来源认证。
 
 ## 请求
 

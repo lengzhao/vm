@@ -8,8 +8,8 @@ import (
 	"time"
 
 	"github.com/lengzhao/pluginkit/build"
-	"github.com/lengzhao/vm/core"
-	engineplugin "github.com/lengzhao/vm/plugins/engine"
+
+	capapp "github.com/lengzhao/vm/cap/app"
 )
 
 // Constructors must not acquire live resources. Start acquires them only after
@@ -18,7 +18,7 @@ type Starter interface{ Start(context.Context) error }
 type Stopper interface{ Stop(context.Context) error }
 
 type Runtime struct {
-	Engine   core.Engine
+	App      capapp.App
 	Result   *build.Result
 	mu       sync.Mutex
 	stopped  bool
@@ -33,52 +33,15 @@ func Build(ctx context.Context, cfg Config) (*Runtime, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	engine, result, err := build.Build[core.Engine](ctx, cfg.Plugins, cfg.Root)
+	engine, result, err := build.Build[capapp.App](ctx, cfg.Plugins, cfg.Root)
 	if err != nil {
 		return nil, err
 	}
 	return start(ctx, engine, result)
 }
 
-// BuildDefaultWithRunner preserves programmatic Runner injection without a
-// global registry of mutable instances. All other dependencies use PluginKit.
-func BuildDefaultWithRunner(ctx context.Context, c core.VMConfig, runner core.Runner) (*Runtime, error) {
-	if ctx == nil {
-		ctx = context.Background()
-	}
-	cfg := DefaultConfig(c)
-	// This helper serves the legacy facade, whose development mode accepts
-	// artifacts from other development source policies.
-	if !c.RequireDeterminism {
-		cfg.Plugins["validator"].(map[string]any)["config"].(map[string]any)["allowAnyPolicy"] = true
-	}
-	if runner == nil {
-		return Build(ctx, cfg)
-	}
-	root := cfg.Plugins["engine"].(map[string]any)
-	cfg.Plugins["components"] = map[string]any{"use": "engine/components", "deps": root["deps"]}
-	deps, result, err := build.Build[*engineplugin.Deps](ctx, cfg.Plugins, "components")
-	if err != nil {
-		return nil, err
-	}
-	deps.Runner = runner
-	e, err := engineplugin.NewWithConfig(c, *deps)
-	if err != nil {
-		return nil, err
-	}
-	// The legacy runner replaces the process backend in lifecycle management too.
-	for i := range result.Instances {
-		if result.Instances[i].ID == "runner" {
-			result.Instances[i].Value = runner
-			result.Instances[i].Use = "programmatic/runner"
-		}
-	}
-	result.Instances = append(result.Instances, build.Instance{ID: "engine", Use: "engine/default", Value: e})
-	return start(ctx, e, result)
-}
-
-func start(ctx context.Context, e core.Engine, result *build.Result) (*Runtime, error) {
-	rt := &Runtime{Engine: e, Result: result}
+func start(ctx context.Context, e capapp.App, result *build.Result) (*Runtime, error) {
+	rt := &Runtime{App: e, Result: result}
 	for _, instance := range result.Instances {
 		err := ctx.Err()
 		if err == nil {
@@ -141,4 +104,23 @@ func (r *Runtime) Stop(ctx context.Context) error {
 	}
 	r.stopped = true
 	return r.stopErr
+}
+
+// BuildAs supports execution-only or compiler-only roots with the same lifecycle handling.
+// Runtime.App is populated only for roots that also implement the application facade.
+func BuildAs[T any](ctx context.Context, cfg Config) (T, *Runtime, error) {
+	var zero T
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	root, result, err := build.Build[T](ctx, cfg.Plugins, cfg.Root)
+	if err != nil {
+		return zero, nil, err
+	}
+	app, _ := any(root).(capapp.App)
+	rt, err := start(ctx, app, result)
+	if err != nil {
+		return zero, nil, err
+	}
+	return root, rt, nil
 }

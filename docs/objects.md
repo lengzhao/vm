@@ -1,6 +1,6 @@
 # 多 Object 与所有权（E3）
 
-E3 是可选能力，启用 `engine/objects`、`objects/transactional` 和 `objects/owner`，示例见 [objects.yaml](../presets/objects.yaml)。默认 Engine 仍只提供 DefaultObject；新能力的存储/授权由独立插件提供，不扩展 core.Engine、Runner 或状态后端接口。示例使用受审查原生进程，不构成 OS 沙箱；可替换 Runner/Compiler。
+E3 是可选能力，向 execution/default 的 objects 依赖注入 `objects/transactional` 与 `objects/owner`，示例见 [objects.yaml](../presets/objects.yaml)。默认 Engine 仍只提供 DefaultObject；新能力的存储/授权由独立插件提供，不扩展 cap/app.App、Runner 或状态后端接口。示例使用受审查原生进程，不构成 OS 沙箱；可替换 Runner/Compiler。
 
 ## 合约 API
 
@@ -55,4 +55,4 @@ Gas：Get/Owner=5、Set=10、Delete字段=5、Create=20、Transfer=10、Destroy=
 
 `ObjectService.Bind(StateTransaction,ObjectScope) ObjectSession` 只负责把现有事务绑定到帧；`ObjectSession.Apply/Err/Close` 处理请求、锁存错误并撤销帧能力，不获取或完成事务。`ObjectAuthorizer.Authorize(ctx,scope,owner,op)` 独立表达授权；内建 owner 策略拒绝写操作时返回 `ExecutionError{Code:CodeObjectFailure}`。自定义策略必须保留基础设施错误和取消分类，不能把存储故障当成业务拒绝。
 
-engine/objects 的 deps 为 `components: engine/components` 与 `objects: ObjectService`。需要批量时，以该 Engine 作为 TransactionExecutor，再用现有 engine/batched 或 engine/recoverable 组合门面。服务构造不获取资源；会话共享本次调用的事务，禁止在内部独立 Begin/Commit。
+execution/default 的 `objects` 依赖接收 ObjectService。需要批量时，调度器消费事务执行能力，再由 app/batched 或 app/recoverable 通过 app/batch 依赖组合门面。服务构造不获取资源；会话共享本次调用的事务，禁止在内部独立 Begin/Commit。

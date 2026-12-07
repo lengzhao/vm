@@ -84,7 +84,7 @@ func ResetGas()
 
 ### 5.2 宿主侧计量
 
-宿主 `GasMetering` 记录最近一次执行回报的 `gas`，供 `GetGasConsumed()` 兼容查询。推荐使用 `ExecuteResult.GasConsumed`。
+每次调用通过 `ExecuteResult.GasConsumed` 返回本次 Gas；不保存或查询最近调用结果。
 
 ### 5.3 GasProfile
 

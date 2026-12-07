@@ -3,12 +3,12 @@ package state
 
 import (
 	"github.com/lengzhao/pluginkit"
-	"github.com/lengzhao/vm/core"
-	impl "github.com/lengzhao/vm/internal/state"
+
+	capstate "github.com/lengzhao/vm/cap/state"
 )
 
 type Config struct{}
 
-func New(Config) (core.StateStore, error) { return impl.New(), nil }
-func NewMVCC(Config) (*impl.MVCC, error)  { return impl.NewMVCC(), nil }
-func init()                               { pluginkit.Register("state/memory", New); pluginkit.Register("state/mvcc", NewMVCC) }
+func New(Config) (capstate.StateStore, error) { return NewMemory(), nil }
+func NewMVCC(Config) (*MVCC, error)           { return NewMVCCStore(), nil }
+func init()                                   { pluginkit.Register("state/memory", New); pluginkit.Register("state/mvcc", NewMVCC) }

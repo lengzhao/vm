@@ -1,41 +1,42 @@
 ---
 name: vm-plugins
-description: Use when adding, changing, integrating, or reviewing PluginKit-based VM plugins, capability interfaces, dependency graphs, lifecycle, or legacy API adapters in this repository.
+description: Use when adding, changing, integrating, or reviewing VM plugin capabilities, implementations, dependency graphs, lifecycle, or public APIs.
 ---
 
 # VM 插件开发规范
 
-目标：每个接口表达一个具体、自洽的能力；按消费者需要声明依赖；同一个插件可以实现多个窄接口。保留兼容 API 不意味着扩大插件契约。
+目标：功能边界清晰，高内聚低耦合，按消费者需要声明窄能力。以最终版本为准，不保留兼容层、旧 API 或旧配置别名。
 
 ## 开始工作
 
-遵守仓库 AGENTS.md 的 CodeGraph 初始化与定位要求。先看本次涉及的 core 契约、实际调用方、插件 Config/Deps 和配置图；接口职责与现状详见 [插件指南](../../../docs/plugins.md)。
+在项目根运行 codegraph init，再使用 CodeGraph 定位。检查本次涉及的 cap 契约、调用方、Config/Deps 与默认/YAML 图；详见 [插件指南](../../../docs/plugins.md)。
 
-## 分层与接口
+## 分层
 
-| 层 | 职责与依赖 |
-| --- | --- |
-| core | 稳定数据和最小能力契约，不依赖实现或插件工厂 |
-| internal/<能力> | 实现该能力；只依赖契约和确有必要的共享领域工具 |
-| plugins/<能力> | Config/Deps 构造及 PluginKit 注册，依赖对应实现 |
-| assembly | 配置读取、PluginKit 构建及可选 Start(ctx)/Stop(ctx) |
-| 根 vm / internal/compat | 旧签名、白名单查询、历史 getter、展示方法的适配 |
+- cap/<领域>：稳定类型和最小能力契约，不依赖实现或 PluginKit。
+- plugins/<能力>：实现、配置、构造、注册、测试共包；仅依赖 cap 契约与明确共享工具。
+- assembly：配置图、共享实例、启动回滚与逆序停止。Options 只负责默认图选择。
+- 根 vm：Open(ctx, assembly.Config)，不隐式注册全部插件，不维护上次调用结果。
+- 不新增 internal、core 或 compat 实现/别名层；不保留旧 engine/* 注册名。
 
-- Compiler 只要求 `Compile(ctx, source)`；Reviewer 只要求 `Review(source)`。
-- ContractStore 组合 `Put/Get`；Deployer 独立负责地址和部署规则；ABI/Profile 查询可投影 artifact。
-- Engine 只组合业务能力，不要求 Stop、GetConfig、String 或历史结果 getter。
-- GasProfiler 围绕同一模型自洽；Compiler 只依赖 GasProfileBuilder，估算消费者只依赖 GasEstimator。不要为了单方法机械拆成不配对的插件。
-- SourcePolicy 保留 Review + ID；确定性通过 PolicyGuarantor 声明，ArtifactValidator 独立检查身份及保证。禁止从策略 ID 字面值推断保证。
-- 注册复用 `pluginkit.Register`，装配复用 `build.Build`；不新增并行注册中心或在执行路径创建默认子模块。
-- `internal/builtin` 仅保存历史回归测试，不得成为生产插件的实现依赖。
+## 核心边界
 
-## 实施与验收
+- compiler 必须显式依赖 frontend 和 builder，不创建默认子模块，不接受工具链/沙箱兼容配置。
+- frontend 提供源码规则、ABI、Gas 插桩/画像和入口；builder 负责工具链探测和构建，必须声明实际目标、版本化 Recipe、实际 Flags。
+- 编译目标由 compiler 明确传入，与构建环境独立。缓存覆盖完整构建身份，不允许未知模型版本静默估算。
+- Artifact 仅含代码与物化信息，不含部署地址或记录；Contract 绑定地址、DeploymentRecord 和 Artifact。
+- 存储按内容发布不可变代码，Create/Get 只管理不可覆盖的部署绑定；不提供 Put 覆盖或旧目录读取。
+- execution 内核只接收受限 ReadWriter，禁止获取 Commit/Rollback 或状态后端；executor/batch 持有事务完成权。
+- 部署绑定验证与代码接受规则分开，均通过窄能力注入；策略 ID 不能充当保证证明。
+- app 仅组合能力，不拥有子节点生命周期；仅执行根不要求编译/ABI/部署服务。
+- Host、调用帧、对象会话、Gas meter 是每次调用的实例，不注册为全局共享节点。
+- 复用 PluginKit Register/build.Build，不新建并行注册中心。
 
-1. 给新增能力或边界先补失败测试；更新具体实现、工厂和默认/YAML 图。
-2. 业务操作贯穿调用方 context；业务 CallContext 不能替代 context.Context。工厂不获取活动资源。
-3. 取消、回滚、存储覆盖、策略/模型版本、并发 Gas 等注意事项，按本次改动读取 [pitfalls.md](references/pitfalls.md)。
-4. 用仅实现最小接口的自定义插件验证可替换性，保留旧根包 API 回归。接口变更同时更新 docs/plugins.md 和示例。
-5. 从仓库根目录依次运行，避免普通/race 两套真实编译流水线重叠：
+## 验收
+
+新增边界先用失败测试验证；测试覆盖真实生产实现，不保留测试专用兼容门面。保留取消、Gas、事件、调用树原子性、状态冲突和持久恢复的行为覆盖。参阅 [注意事项](references/pitfalls.md) 和 [场景](references/scenarios.md)。
+
+依次运行（不可重叠普通/race 真实编译流水线）：
 
 ```sh
 go test -p 1 -timeout 5m ./...
@@ -44,6 +45,4 @@ go vet ./...
 git diff --check
 ```
 
-受限环境默认 Go 缓存不可写时，把 GOCACHE 设为可写临时目录；不要修改项目代码来绕开缓存权限。测试同步子进程启动信号，分开启动等待和取消响应预算，不能仅放宽超时来掩盖取消失效。
-
-行为场景自检见 [scenarios.md](references/scenarios.md)。用户要求提交时显式核对暂存内容，排除 CodeGraph 索引、构建/运行产物和缓存；技能不额外授权提交、推送或部署。
+必要时使用可写临时 GOCACHE 和匹配的 Go 工具链；不更改全局环境。除非用户要求，不提交、推送或部署。

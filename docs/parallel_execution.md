@@ -15,12 +15,12 @@
 
 ## 能力契约
 
-- `core.StateStore` / `StateTransaction` 保持原样。
-- `core.SnapshotStore.BeginSnapshot(ctx)` 返回 `SnapshotTransaction`，除原事务操作外提供 `Validate(ctx)`。验证包含已读和已写键（含缺失键），不提交、不关闭；`Commit` 在同一锁内验证并发布，纯读 Commit 也校验。
-- `core.TransactionExecutor.ExecuteTransaction(ctx, request, tx)` 运行完整调用树及 Gas 验证，不提交或回滚调用方事务。失败返回的 Data / Events 清空；调用方必须回滚失败写入。该能力仅供可信调度器使用，合约不可见。
-- `core.BatchExecutor.ExecuteBatch(ctx, requests)` 返回按输入顺序的 `[]BatchItemResult` 及整体错误。`BatchItemResult.Err` 为该项最终业务失败。
+- `capstate.StateStore` / `StateTransaction` 保持原样。
+- `capstate.SnapshotStore.BeginSnapshot(ctx)` 返回 `SnapshotTransaction`，除原事务操作外提供 `Validate(ctx)`。验证包含已读和已写键（含缺失键），不提交、不关闭；`Commit` 在同一锁内验证并发布，纯读 Commit 也校验。
+- `capexecution.TransactionExecutor.ExecuteTransaction(ctx, request, tx)` 运行完整调用树及 Gas 验证，不提交或回滚调用方事务。失败返回的 Data / Events 清空；调用方必须回滚失败写入。该能力仅供可信调度器使用，合约不可见。
+- `capbatch.BatchExecutor.ExecuteBatch(ctx, requests)` 返回按输入顺序的 `[]BatchItemResult` 及整体错误。`BatchItemResult.Err` 为该项最终业务失败。
 
-`engine/default` 的具体实现额外提供 TransactionExecutor，未扩大 `core.Engine`。`engine/batched` 只组合 Engine 和 BatchExecutor 两个门面能力，便于现有 assembly 入口构建完整图；batch 本身仅依赖 SnapshotStore 与 TransactionExecutor，不要求 Engine。自定义插件只需实现消费者所需接口。
+`executor/default` 提供 TransactionExecutor；`app/default` 组合门面并转发事务执行能力。`app/batched` 只组合 App 和 BatchExecutor；batch 本身仅依赖 SnapshotStore 与 TransactionExecutor。自定义插件只需实现消费者所需接口。
 
 ## 执行与提交
 
@@ -53,14 +53,14 @@ root: app
 plugins:
   state:
     use: state/mvcc
-  # engine/default 的 state 依赖也指向 state，其余依赖照常配置。
+  # executor/default 的 state 依赖也指向 state；vm 使用完整 app/default 图。
   batch:
     use: batch/ordered
     config: {workers: 4, maxBatch: 1024}
-    deps: {state: state, executor: engine}
+    deps: {state: state, executor: vm}
   app:
-    use: engine/batched
-    deps: {engine: engine, batch: batch}
+    use: app/batched
+    deps: {app: vm, batch: batch}
 ```
 
 `workers` 默认 4，显式范围 1–64；`maxBatch` 默认 1024，范围 1–65536。0 表示默认，负数或超范围拒绝。构造阶段不创建 goroutine、不打开资源，goroutine 仅在执行窗口存在并在返回前等待结束。成功 Commit 关闭事务，其余事务始终执行 Rollback。
@@ -69,13 +69,13 @@ plugins:
 rt, err := assembly.Load(ctx, configReader)
 if err != nil { return err }
 defer rt.Stop(context.Background())
-batch, ok := rt.Engine.(core.BatchExecutor)
+batch, ok := rt.App.(capbatch.BatchExecutor)
 if !ok { return fmt.Errorf("batch capability not configured") }
 items, err := batch.ExecuteBatch(ctx, requests)
 // 即使 err 非 nil，items 对应的成功前缀仍已提交。
 ```
 
-也可直接用 PluginKit `build.Build[core.BatchExecutor](ctx, graph, "batch")` 构建独立批量能力，并按返回的实例列表管理插件生命周期。门面的 Engine 与 batch.executor 必须指向同一业务 Engine，Engine 与 batch.state 必须指向同一状态实例，示例已显式连接；PluginKit 不负责证明任意自定义配置的业务一致性。
+也可使用 `assembly.BuildAs[capbatch.BatchExecutor](ctx, cfg)` 构建独立批量能力并由返回的 Runtime 管理生命周期。导入 cap/batch（capbatch）、cap/state（capstate）及 cap/execution（capexecution）。门面的 app 与 batch.executor 必须使用同一应用执行能力，执行器与 batch.state 必须共享状态；PluginKit 不负责证明任意自定义配置的业务一致性。
 
 ## 验证
 
@@ -86,7 +86,7 @@ MVCC 测试覆盖独立写、同键盲写、写偏斜、缺失/删除 ABA、只�
 
 ## 持久化后端的恢复异常
 
-E1 `state/bbolt` 可替换同一图的 state 节点，提供相同 SnapshotStore 能力。若整体错误包含 `core.ErrStateCommitUncertain`，当前项即使不在返回前缀中也可能已落盘；不能只按前缀长度重试。停止故障实例、新建实例重开并核对业务状态后才能决定续跑，详见 [持久化状态](persistent_state.md)。原“失败提交不发布”的保证对此显式异常不适用，Rollback 无法撤销潜在磁盘提交。
+E1 `state/bbolt` 可替换同一图的 state 节点，提供相同 SnapshotStore 能力。若整体错误包含 `capstate.ErrStateCommitUncertain`，当前项即使不在返回前缀中也可能已落盘；不能只按前缀长度重试。停止故障实例、新建实例重开并核对业务状态后才能决定续跑，详见 [持久化状态](persistent_state.md)。原“失败提交不发布”的保证对此显式异常不适用，Rollback 无法撤销潜在磁盘提交。
 
 
 ## E2 可恢复批次

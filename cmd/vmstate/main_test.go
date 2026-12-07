@@ -4,12 +4,13 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
-	bolt "go.etcd.io/bbolt"
 	"os"
 	"path/filepath"
 	"testing"
 
-	"github.com/lengzhao/vm/core"
+	bolt "go.etcd.io/bbolt"
+
+	capstate "github.com/lengzhao/vm/cap/state"
 	stateplugin "github.com/lengzhao/vm/plugins/state"
 )
 
@@ -28,7 +29,7 @@ func TestBackupRestoreAndRefuseOverwrite(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	if e = tx.Set(ctx, core.StateKey{Key: "k"}, []byte("value")); e != nil {
+	if e = tx.Set(ctx, capstate.StateKey{Key: "k"}, []byte("value")); e != nil {
 		t.Fatal(e)
 	}
 	if e = tx.Commit(ctx); e != nil {
@@ -68,7 +69,7 @@ func TestBackupRestoreAndRefuseOverwrite(t *testing.T) {
 		t.Fatal(e)
 	}
 	defer read.Rollback()
-	v, ok, e := read.Get(ctx, core.StateKey{Key: "k"})
+	v, ok, e := read.Get(ctx, capstate.StateKey{Key: "k"})
 	if e != nil || !ok || string(v) != "value" {
 		t.Fatal(string(v), ok, e)
 	}

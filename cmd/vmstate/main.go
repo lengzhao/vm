@@ -1,5 +1,5 @@
 // vmstate performs exclusive, offline maintenance. Embedded hosts may use the
-// optional core.StateBackupper/StateInspector capabilities for online snapshots.
+// optional capstate.StateBackupper/StateInspector capabilities for online snapshots.
 package main
 
 import (
@@ -8,16 +8,17 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"github.com/lengzhao/vm/internal/statefile"
-	bolt "go.etcd.io/bbolt"
 	"io"
 	"os"
 	"os/signal"
 	"path/filepath"
 	"time"
 
-	"github.com/lengzhao/vm/core"
+	bolt "go.etcd.io/bbolt"
+
+	capstate "github.com/lengzhao/vm/cap/state"
 	stateplugin "github.com/lengzhao/vm/plugins/state"
+	"github.com/lengzhao/vm/plugins/statefile"
 )
 
 func main() {
@@ -94,7 +95,7 @@ func (s snapshotSource) Backup(ctx context.Context, w io.Writer) error {
 
 // stageSnapshot never publishes the partial file; the caller removes a successful
 // stage after inspection/publication. Source files are never opened for writing.
-func stageSnapshot(ctx context.Context, s core.StateBackupper, dir string) (path string, err error) {
+func stageSnapshot(ctx context.Context, s capstate.StateBackupper, dir string) (path string, err error) {
 	f, err := os.CreateTemp(dir, ".vmstate-*")
 	if err != nil {
 		return "", err
@@ -111,7 +112,7 @@ func stageSnapshot(ctx context.Context, s core.StateBackupper, dir string) (path
 	err = errors.Join(f.Sync(), f.Close())
 	return path, err
 }
-func inspectSnapshot(ctx context.Context, path string, limit int) (out core.StateStats, err error) {
+func inspectSnapshot(ctx context.Context, path string, limit int) (out capstate.StateStats, err error) {
 	s, err := stateplugin.NewBolt(stateplugin.BoltConfig{Path: path, MaxBatchReceiptMB: limit})
 	if err != nil {
 		return out, err
@@ -124,7 +125,7 @@ func inspectSnapshot(ctx context.Context, path string, limit int) (out core.Stat
 }
 
 // Validate the destination copy, then atomically link without replacement.
-func writeSnapshot(ctx context.Context, s core.StateBackupper, dest string, limit int) (err error) {
+func writeSnapshot(ctx context.Context, s capstate.StateBackupper, dest string, limit int) (err error) {
 	dir := filepath.Dir(dest)
 	tmp, err := stageSnapshot(ctx, s, dir)
 	if err != nil {

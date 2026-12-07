@@ -31,9 +31,9 @@ jobs:
           echo "VM_DOCKER_IMAGE=$image_id" >> "$GITHUB_ENV"
           echo "VM_DOCKER_GO_VERSION=$go_version" >> "$GITHUB_ENV"
       - name: Real Docker isolation and transaction tests
-        run: go test -count=1 -p 1 -timeout 5m ./internal/sandbox ./assembly ./examples/integration
+        run: go test -count=1 -p 1 -timeout 5m ./plugins/sandbox/docker ./assembly ./examples/integration
       - name: Real Docker isolation and transaction tests with race detector
-        run: go test -race -count=1 -p 1 -timeout 5m ./internal/sandbox ./assembly ./examples/integration
+        run: go test -race -count=1 -p 1 -timeout 5m ./plugins/sandbox/docker ./assembly ./examples/integration
       - name: Check for leaked VM containers
         if: always()
         shell: bash

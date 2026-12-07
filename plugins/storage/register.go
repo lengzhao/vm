@@ -3,13 +3,13 @@ package storage
 
 import (
 	"github.com/lengzhao/pluginkit"
-	"github.com/lengzhao/vm/core"
-	impl "github.com/lengzhao/vm/internal/storage"
+
+	capcontract "github.com/lengzhao/vm/cap/contract"
 )
 
 type Config struct {
 	Directory string `json:"directory"`
 }
 
-func New(c Config) (core.ContractStore, error) { return impl.New(c.Directory) }
-func init()                                    { pluginkit.Register("storage/filesystem", New) }
+func New(c Config) (capcontract.ContractStore, error) { return NewStore(c.Directory) }
+func init()                                           { pluginkit.Register("storage/filesystem", New) }
