@@ -85,8 +85,11 @@ func TestDockerRealCancellationRemovesDescendants(t *testing.T) {
 		t.Fatal(err)
 	}
 	name := cmd.Args[len(cmd.Args)-1]
-	out, err := exec.Command("docker", "inspect", name).CombinedOutput()
-	if err == nil || (!strings.Contains(string(out), "No such object") && !strings.Contains(string(out), "No such container")) {
+	// Query container state rather than version-dependent inspect error text.
+	checkCtx, checkCancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer checkCancel()
+	out, err := exec.CommandContext(checkCtx, "docker", "ps", "-aq", "--filter", "name=^/"+name+"$").CombinedOutput()
+	if err != nil || strings.TrimSpace(string(out)) != "" {
 		t.Fatalf("container removal not confirmed: %v %s", err, out)
 	}
 }
