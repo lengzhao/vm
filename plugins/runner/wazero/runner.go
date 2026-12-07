@@ -6,8 +6,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
-	"os"
 	"strings"
 	"time"
 
@@ -57,7 +55,8 @@ func (r *Runner) Run(ctx context.Context, c *capartifact.Artifact, req caprunner
 	if err := execution.Interruption(runCtx); err != nil {
 		return nil, err
 	}
-	if err := validateArtifact(runCtx, c); err != nil {
+	data, err := readArtifact(runCtx, c, int64(r.options.MaxModuleMB)*(1<<20))
+	if err != nil {
 		return nil, err
 	}
 	if err := artifact.ValidateTargetRules(c, "wasip1", "wasm"); err != nil {
@@ -69,21 +68,6 @@ func (r *Runner) Run(ctx context.Context, c *capartifact.Artifact, req caprunner
 	}
 	if err := execution.Interruption(runCtx); err != nil {
 		return nil, err
-	}
-	f, err := os.Open(c.ExecutablePath)
-	if err != nil {
-		return nil, err
-	}
-	data, readErr := io.ReadAll(io.LimitReader(f, int64(r.options.MaxModuleMB)*(1<<20)+1))
-	closeErr := f.Close()
-	if err := errors.Join(readErr, closeErr); err != nil {
-		return nil, err
-	}
-	if len(data) > r.options.MaxModuleMB*(1<<20) {
-		return nil, failure("Wasm module exceeds byte limit", nil)
-	}
-	if artifact.Digest(data) != c.Manifest.BinarySHA256 {
-		return nil, &capprotocol.ExecutionError{Code: capartifact.CodeArtifactIntegrity, Message: "Wasm changed during read"}
 	}
 	if err := execution.Interruption(runCtx); err != nil {
 		return nil, err
@@ -151,13 +135,18 @@ func failure(message string, cause error) error {
 	return &capprotocol.ExecutionError{Code: capprotocol.CodeProcessFailure, Message: message, Cause: cause}
 }
 
-// validateArtifact preserves the protocol's infrastructure cancellation category.
-func validateArtifact(ctx context.Context, c *capartifact.Artifact) error {
-	if err := artifact.Validate(ctx, c); err != nil {
+// readArtifact validates exactly the private bytes later passed to the compiler,
+// preserving the protocol's infrastructure cancellation and resource categories.
+func readArtifact(ctx context.Context, c *capartifact.Artifact, limit int64) ([]byte, error) {
+	data, err := artifact.ReadValidated(ctx, c, limit)
+	if err != nil {
 		if interrupted := execution.Interruption(ctx); interrupted != nil {
-			return interrupted
+			return nil, interrupted
 		}
-		return err
+		if errors.Is(err, artifact.ErrSizeLimit) {
+			return nil, failure("Wasm module exceeds byte limit", err)
+		}
+		return nil, err
 	}
-	return nil
+	return data, nil
 }

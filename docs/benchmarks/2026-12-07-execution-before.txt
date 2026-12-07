@@ -1,0 +1,75 @@
+goos: darwin
+goarch: arm64
+pkg: github.com/lengzhao/vm/plugins/artifact
+cpu: Apple M4
+BenchmarkValidateArtifact/bytes=1048576-10         	     535	    590685 ns/op	1775.19 MB/s	    3072 B/op	      32 allocs/op
+BenchmarkValidateArtifact/bytes=1048576-10         	     487	    467721 ns/op	2241.88 MB/s	    3072 B/op	      32 allocs/op
+BenchmarkValidateArtifact/bytes=1048576-10         	     603	    441418 ns/op	2375.47 MB/s	    3072 B/op	      32 allocs/op
+BenchmarkValidateArtifact/bytes=4194304-10         	     148	   1537258 ns/op	2728.43 MB/s	    3101 B/op	      32 allocs/op
+BenchmarkValidateArtifact/bytes=4194304-10         	     158	   1504109 ns/op	2788.56 MB/s	    3099 B/op	      32 allocs/op
+BenchmarkValidateArtifact/bytes=4194304-10         	     158	   1503765 ns/op	2789.20 MB/s	    3072 B/op	      32 allocs/op
+BenchmarkValidateArtifact/bytes=16777216-10        	      39	   6051868 ns/op	2772.24 MB/s	    3183 B/op	      32 allocs/op
+BenchmarkValidateArtifact/bytes=16777216-10        	      40	   6027914 ns/op	2783.25 MB/s	    3180 B/op	      32 allocs/op
+BenchmarkValidateArtifact/bytes=16777216-10        	      39	   6077729 ns/op	2760.44 MB/s	    3183 B/op	      32 allocs/op
+PASS
+ok  	github.com/lengzhao/vm/plugins/artifact	3.477s
+goos: darwin
+goarch: arm64
+pkg: github.com/lengzhao/vm/assembly
+cpu: Apple M4
+BenchmarkExecutionWorkingSet/process/payload=0/contracts=1-10         	      10	  21484192 ns/op	   3111826 artifact-bytes	  233279 B/op	     480 allocs/op
+BenchmarkExecutionWorkingSet/process/payload=0/contracts=1-10         	      10	  21560508 ns/op	   3111826 artifact-bytes	  225212 B/op	     479 allocs/op
+BenchmarkExecutionWorkingSet/process/payload=0/contracts=1-10         	      10	  20965254 ns/op	   3111826 artifact-bytes	  224473 B/op	     478 allocs/op
+BenchmarkExecutionWorkingSet/process/payload=0/contracts=2-10         	      10	  21994271 ns/op	   3111826 artifact-bytes	  233292 B/op	     480 allocs/op
+BenchmarkExecutionWorkingSet/process/payload=0/contracts=2-10         	      10	  20966750 ns/op	   3111826 artifact-bytes	  233005 B/op	     479 allocs/op
+BenchmarkExecutionWorkingSet/process/payload=0/contracts=2-10         	      10	  21343550 ns/op	   3111826 artifact-bytes	  233868 B/op	     481 allocs/op
+BenchmarkExecutionWorkingSet/process/payload=0/contracts=4-10         	      10	  21327154 ns/op	   3111826 artifact-bytes	  224669 B/op	     478 allocs/op
+BenchmarkExecutionWorkingSet/process/payload=0/contracts=4-10         	      10	  21883562 ns/op	   3111826 artifact-bytes	  233079 B/op	     480 allocs/op
+BenchmarkExecutionWorkingSet/process/payload=0/contracts=4-10         	      10	  21581950 ns/op	   3111826 artifact-bytes	  233256 B/op	     481 allocs/op
+BenchmarkExecutionWorkingSet/process/payload=262144/contracts=1-10    	      10	  20988842 ns/op	   3376018 artifact-bytes	  216051 B/op	     475 allocs/op
+BenchmarkExecutionWorkingSet/process/payload=262144/contracts=1-10    	      10	  20303338 ns/op	   3376018 artifact-bytes	  233536 B/op	     480 allocs/op
+BenchmarkExecutionWorkingSet/process/payload=262144/contracts=1-10    	      10	  21008108 ns/op	   3376018 artifact-bytes	  241855 B/op	     482 allocs/op
+BenchmarkExecutionWorkingSet/process/payload=262144/contracts=2-10    	      10	  21308346 ns/op	   3376018 artifact-bytes	  233090 B/op	     480 allocs/op
+BenchmarkExecutionWorkingSet/process/payload=262144/contracts=2-10    	      10	  21226725 ns/op	   3376018 artifact-bytes	  224596 B/op	     477 allocs/op
+BenchmarkExecutionWorkingSet/process/payload=262144/contracts=2-10    	      10	  21802621 ns/op	   3376018 artifact-bytes	  241035 B/op	     484 allocs/op
+BenchmarkExecutionWorkingSet/process/payload=262144/contracts=4-10    	      10	  21762046 ns/op	   3376018 artifact-bytes	  224923 B/op	     477 allocs/op
+BenchmarkExecutionWorkingSet/process/payload=262144/contracts=4-10    	      10	  20617975 ns/op	   3376018 artifact-bytes	  224469 B/op	     478 allocs/op
+BenchmarkExecutionWorkingSet/process/payload=262144/contracts=4-10    	      10	  21870871 ns/op	   3376018 artifact-bytes	  224372 B/op	     476 allocs/op
+BenchmarkExecutionWorkingSet/process/payload=786432/contracts=1-10    	       9	  22226792 ns/op	   3904402 artifact-bytes	  215685 B/op	     474 allocs/op
+BenchmarkExecutionWorkingSet/process/payload=786432/contracts=1-10    	      10	  22059767 ns/op	   3904402 artifact-bytes	  224671 B/op	     478 allocs/op
+BenchmarkExecutionWorkingSet/process/payload=786432/contracts=1-10    	      10	  21543412 ns/op	   3904402 artifact-bytes	  215792 B/op	     474 allocs/op
+BenchmarkExecutionWorkingSet/process/payload=786432/contracts=2-10    	       9	  22778861 ns/op	   3904402 artifact-bytes	  226353 B/op	     477 allocs/op
+BenchmarkExecutionWorkingSet/process/payload=786432/contracts=2-10    	       9	  25844574 ns/op	   3904402 artifact-bytes	  235904 B/op	     480 allocs/op
+BenchmarkExecutionWorkingSet/process/payload=786432/contracts=2-10    	       9	  27290653 ns/op	   3904402 artifact-bytes	  226509 B/op	     479 allocs/op
+BenchmarkExecutionWorkingSet/process/payload=786432/contracts=4-10    	       9	  22307787 ns/op	   3904402 artifact-bytes	  226496 B/op	     478 allocs/op
+BenchmarkExecutionWorkingSet/process/payload=786432/contracts=4-10    	       9	  22749806 ns/op	   3904402 artifact-bytes	  225264 B/op	     477 allocs/op
+BenchmarkExecutionWorkingSet/process/payload=786432/contracts=4-10    	       9	  23058241 ns/op	   3904402 artifact-bytes	  207169 B/op	     471 allocs/op
+BenchmarkExecutionWorkingSet/wazero/payload=0/contracts=1-10          	       8	  27323031 ns/op	   3387656 artifact-bytes	25090761 B/op	  244371 allocs/op
+BenchmarkExecutionWorkingSet/wazero/payload=0/contracts=1-10          	       8	  26642302 ns/op	   3387656 artifact-bytes	25090333 B/op	  244370 allocs/op
+BenchmarkExecutionWorkingSet/wazero/payload=0/contracts=1-10          	       8	  27056859 ns/op	   3387656 artifact-bytes	25089688 B/op	  244371 allocs/op
+BenchmarkExecutionWorkingSet/wazero/payload=0/contracts=2-10          	       1	 568289250 ns/op	   3387656 artifact-bytes	66016072 B/op	  291259 allocs/op
+BenchmarkExecutionWorkingSet/wazero/payload=0/contracts=2-10          	       1	 579999459 ns/op	   3387656 artifact-bytes	66017712 B/op	  291262 allocs/op
+BenchmarkExecutionWorkingSet/wazero/payload=0/contracts=2-10          	       1	 574856542 ns/op	   3387656 artifact-bytes	66016104 B/op	  291259 allocs/op
+BenchmarkExecutionWorkingSet/wazero/payload=0/contracts=4-10          	       1	 575644917 ns/op	   3387656 artifact-bytes	66017712 B/op	  291262 allocs/op
+BenchmarkExecutionWorkingSet/wazero/payload=0/contracts=4-10          	       1	 564842625 ns/op	   3387656 artifact-bytes	66016104 B/op	  291259 allocs/op
+BenchmarkExecutionWorkingSet/wazero/payload=0/contracts=4-10          	       1	 576840250 ns/op	   3387656 artifact-bytes	66016488 B/op	  291263 allocs/op
+BenchmarkExecutionWorkingSet/wazero/payload=262144/contracts=1-10     	       8	  27073490 ns/op	   3658235 artifact-bytes	26213559 B/op	  244371 allocs/op
+BenchmarkExecutionWorkingSet/wazero/payload=262144/contracts=1-10     	       8	  27030188 ns/op	   3658235 artifact-bytes	26213173 B/op	  244370 allocs/op
+BenchmarkExecutionWorkingSet/wazero/payload=262144/contracts=1-10     	       8	  27151224 ns/op	   3658235 artifact-bytes	26213350 B/op	  244370 allocs/op
+BenchmarkExecutionWorkingSet/wazero/payload=262144/contracts=2-10     	       1	 583648208 ns/op	   3658235 artifact-bytes	67138888 B/op	  291259 allocs/op
+BenchmarkExecutionWorkingSet/wazero/payload=262144/contracts=2-10     	       1	 566743625 ns/op	   3658235 artifact-bytes	67140512 B/op	  291262 allocs/op
+BenchmarkExecutionWorkingSet/wazero/payload=262144/contracts=2-10     	       1	 580873083 ns/op	   3658235 artifact-bytes	67138888 B/op	  291259 allocs/op
+BenchmarkExecutionWorkingSet/wazero/payload=262144/contracts=4-10     	       1	 568998750 ns/op	   3658235 artifact-bytes	67138904 B/op	  291259 allocs/op
+BenchmarkExecutionWorkingSet/wazero/payload=262144/contracts=4-10     	       1	 574957167 ns/op	   3658235 artifact-bytes	67138872 B/op	  291259 allocs/op
+BenchmarkExecutionWorkingSet/wazero/payload=262144/contracts=4-10     	       1	 567827583 ns/op	   3658235 artifact-bytes	67140512 B/op	  291262 allocs/op
+BenchmarkExecutionWorkingSet/wazero/payload=786432/contracts=1-10     	       8	  28450745 ns/op	   4182922 artifact-bytes	30370033 B/op	  244376 allocs/op
+BenchmarkExecutionWorkingSet/wazero/payload=786432/contracts=1-10     	       8	  28432172 ns/op	   4182922 artifact-bytes	30360116 B/op	  244372 allocs/op
+BenchmarkExecutionWorkingSet/wazero/payload=786432/contracts=1-10     	       7	  28782339 ns/op	   4182922 artifact-bytes	30360081 B/op	  244372 allocs/op
+BenchmarkExecutionWorkingSet/wazero/payload=786432/contracts=2-10     	       1	 568407041 ns/op	   4182922 artifact-bytes	71285064 B/op	  291260 allocs/op
+BenchmarkExecutionWorkingSet/wazero/payload=786432/contracts=2-10     	       1	 571809375 ns/op	   4182922 artifact-bytes	71285096 B/op	  291260 allocs/op
+BenchmarkExecutionWorkingSet/wazero/payload=786432/contracts=2-10     	       1	 576971334 ns/op	   4182922 artifact-bytes	71286832 B/op	  291264 allocs/op
+BenchmarkExecutionWorkingSet/wazero/payload=786432/contracts=4-10     	       1	 611482958 ns/op	   4182922 artifact-bytes	71285112 B/op	  291260 allocs/op
+BenchmarkExecutionWorkingSet/wazero/payload=786432/contracts=4-10     	       1	 585757333 ns/op	   4182922 artifact-bytes	71285064 B/op	  291260 allocs/op
+BenchmarkExecutionWorkingSet/wazero/payload=786432/contracts=4-10     	       1	 569189375 ns/op	   4182922 artifact-bytes	71285688 B/op	  291266 allocs/op
+PASS
+ok  	github.com/lengzhao/vm/assembly	62.389s

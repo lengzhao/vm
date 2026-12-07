@@ -101,7 +101,7 @@ func TestWazeroPreCanceledDoesNotReadArtifact(t *testing.T) {
 func TestWazeroArtifactValidationKeepsCancellationCode(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	err := validateArtifact(ctx, nil)
+	_, err := readArtifact(ctx, nil, 1024)
 	var e *capprotocol.ExecutionError
 	if !errors.As(err, &e) || e.Code != capprotocol.CodeCanceled || !errors.Is(err, context.Canceled) {
 		t.Fatalf("validation cancellation: %v", err)
@@ -126,5 +126,46 @@ func TestWazeroRejectsUnprovidedHostImports(t *testing.T) {
 	_, err := r.Run(context.Background(), c, caprunner.CallRequest{Function: "F"})
 	if err == nil || !strings.Contains(err.Error(), "env") {
 		t.Fatalf("unknown host import: %v", err)
+	}
+}
+
+func TestWazeroWarmCacheStillRejectsChangedFiles(t *testing.T) {
+	// A valid module with an empty _start warms compiled code, then fails the
+	// contract response protocol. A later call must still check the actual file.
+	data := []byte{0, 97, 115, 109, 1, 0, 0, 0, 1, 4, 1, 96, 0, 0, 3, 2, 1, 0, 7, 10, 1, 6, 95, 115, 116, 97, 114, 116, 0, 0, 10, 4, 1, 2, 0, 11}
+	path := filepath.Join(t.TempDir(), "empty.wasm")
+	if err := os.WriteFile(path, data, 0755); err != nil {
+		t.Fatal(err)
+	}
+	a := artifacttest.Seal(t, &capartifact.Artifact{ExecutablePath: path, ProtocolVersion: capprotocol.ProtocolVersion})
+	build := a.Manifest.Build
+	build.Toolchain.GOOS, build.Toolchain.GOARCH = "wasip1", "wasm"
+	if err := artifact.Seal(context.Background(), a, build); err != nil {
+		t.Fatal(err)
+	}
+	r, _ := New(Options{})
+	t.Cleanup(func() { _ = r.Stop(context.Background()) })
+	_, _ = r.Run(context.Background(), a, caprunner.CallRequest{Function: "F"})
+	if len(r.code.entries) != 1 {
+		t.Fatal("module did not warm compilation cache")
+	}
+	for _, change := range []string{"binary", "permissions"} {
+		if change == "binary" {
+			if err := os.WriteFile(path, []byte("changed"), 0755); err != nil {
+				t.Fatal(err)
+			}
+		} else {
+			if err := os.WriteFile(path, data, 0755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Chmod(path, 0644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		_, err := r.Run(context.Background(), a, caprunner.CallRequest{Function: "F"})
+		var ee *capprotocol.ExecutionError
+		if !errors.As(err, &ee) || ee.Code != capartifact.CodeArtifactIntegrity {
+			t.Fatalf("warm cache accepted %s change: %v", change, err)
+		}
 	}
 }
