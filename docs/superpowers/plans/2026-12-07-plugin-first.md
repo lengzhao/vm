@@ -4,7 +4,7 @@
 
 - [x] cap/plugins/assembly 分层，移除 internal 实现层。
 - [x] 移除 core、compat、engine 别名、engine/* 注册和旧便利方法及最近结果 getter。
-- [x] vm.Open 显式配置；Runtime.App、assembly.Options 与默认根 vm。
+- [x] vm.Open 显式配置；Runtime.App()、assembly.Options 与默认根 vm。
 - [x] app/default、app/batched、app/recoverable 使用 app 依赖。
 - [x] compiler 必须显式依赖 frontend、builder；构建环境配置归 builder。
 - [x] Artifact 与 Contract/DeploymentRecord 分开；部署不修改输入代码。

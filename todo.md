@@ -4,7 +4,7 @@
 
 - [x] 公共契约 cap、实现 plugins、生命周期 assembly；无 internal 实现层。
 - [x] 移除 core/compat/engine 别名、旧便利方法、历史 getter 与 engine/* 注册。
-- [x] vm.Open 显式装配，Runtime.App、assembly.Options、默认根 vm。
+- [x] vm.Open 显式装配，Runtime.App()、assembly.Options、默认根 vm。
 - [x] compiler 显式 frontend+builder；local 拒绝 sandbox，docker 独立配置。
 - [x] Artifact/Contract 分离；不可变代码仓库、仅创建的部署绑定，无旧布局读取。
 - [x] 代码与部署绑定 validator 分离且内核显式必需；BuilderID 必填。

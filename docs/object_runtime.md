@@ -29,7 +29,7 @@ executor/default 开启状态事务，execution/default 在代码与部署绑定
 
 执行成功、有效结果和 Gas 校验均通过后才提交，提交成功才返回业务数据与事件。业务错误、panic、OOG、超时、取消、非法/超限响应、宿主存储错误、空结果和提交冲突都回滚；失败的 ExecuteResult 清除 Data / Events，保留可获得的 Gas 诊断。回滚错误与原错误合并并保留 cause。宿主存储错误即使被自定义 Runner 忽略，也会阻止提交。
 
-`rt.App.EstimateGas(ctx, address, function, &capexecution.EstimateOptions{DryRun: true})` 都走独立快照执行并回滚，返回本次 Gas；不会写入状态或发布本次事件。静态估算不运行合约。普通成功调用依然按 C1 的全局版本检查提交：不相交旧写事务也可能冲突；宿主应重新 Begin 并重执行业务，Engine 不自动重试。
+`rt.App().EstimateGas(ctx, address, function, &capexecution.EstimateOptions{DryRun: true})` 都走独立快照执行并回滚，返回本次 Gas；不会写入状态或发布本次事件。静态估算不运行合约。普通成功调用依然按 C1 的全局版本检查提交：不相交旧写事务也可能冲突；宿主应重新 Begin 并重执行业务，Engine 不自动重试。
 
 `STATE_FAILURE` 表示状态后端/事务错误，`STATE_CONFLICT` 包装 `capstate.ErrStateConflict`；用 `errors.Is` 检查原始原因。取消及超时保留相应错误码和 context cause。直接调用 Runner 不负责提交或回滚，它返回的原始 Events 仅供诊断；应用应通过 Engine 获得提交后的事件。
 

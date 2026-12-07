@@ -61,7 +61,7 @@ func TestCompileOnlyPluginIsSufficient(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer rt.Stop(context.Background())
-	if _, err := rt.App.Compile(context.Background(), "source"); !errors.Is(err, rejected) {
+	if _, err := rt.App().Compile(context.Background(), "source"); !errors.Is(err, rejected) {
 		t.Fatal(err)
 	}
 }
@@ -73,7 +73,7 @@ func TestReviewerNeedsNoAllowlistMethods(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer rt.Stop(context.Background())
-	if _, err := rt.App.GenerateABI(context.Background(), "source"); !errors.Is(err, rejected) {
+	if _, err := rt.App().GenerateABI(context.Background(), "source"); !errors.Is(err, rejected) {
 		t.Fatal(err)
 	}
 }
@@ -87,26 +87,26 @@ func TestCustomDeterminismAndIndependentStore(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer rt.Stop(context.Background())
-	c, err := rt.App.Compile(context.Background(), "package main\nfunc Answer() int{return 7}")
+	c, err := rt.App().Compile(context.Background(), "package main\nfunc Answer() int{return 7}")
 	if err != nil {
 		t.Fatal(err)
 	}
 	path := c.ExecutablePath
-	a, err := rt.App.Deploy(context.Background(), capdeployment.DeploymentRequest{Artifact: c, Input: capdeployment.DeploymentInput{ChainID: "test-chain", Sender: "alice"}})
+	a, err := rt.App().Deploy(context.Background(), capdeployment.DeploymentRequest{Artifact: c, Input: capdeployment.DeploymentInput{ChainID: "test-chain", Sender: "alice"}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if c.ExecutablePath != path {
 		t.Fatal("business pipeline mutated compiler output")
 	}
-	got, err := rt.App.Get(context.Background(), a)
+	got, err := rt.App().Get(context.Background(), a)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got.SourcePolicy != "test-strict-v2" || !got.Guarantees.Deterministic {
 		t.Fatalf("lost policy contract: %+v", got)
 	}
-	out, err := rt.App.Execute(context.Background(), capexecution.ExecutionRequest{Address: a, Function: "Answer"})
+	out, err := rt.App().Execute(context.Background(), capexecution.ExecutionRequest{Address: a, Function: "Answer"})
 	if err != nil || string(out.Data) != "7" {
 		t.Fatalf("%+v %v", out, err)
 	}

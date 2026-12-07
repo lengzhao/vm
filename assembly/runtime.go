@@ -18,13 +18,17 @@ type Starter interface{ Start(context.Context) error }
 type Stopper interface{ Stop(context.Context) error }
 
 type Runtime struct {
-	App      capapp.App
+	app      capapp.App
 	Result   *build.Result
 	mu       sync.Mutex
 	stopped  bool
 	stopErr  error
 	shutdown []build.Instance
 }
+
+// App returns the configured application, or nil for a single-capability root
+// that does not implement the application facade.
+func (r *Runtime) App() capapp.App { return r.app }
 
 func Build(ctx context.Context, cfg Config) (*Runtime, error) {
 	if cfg.Root == "" || len(cfg.Plugins) == 0 {
@@ -41,7 +45,7 @@ func Build(ctx context.Context, cfg Config) (*Runtime, error) {
 }
 
 func start(ctx context.Context, e capapp.App, result *build.Result) (*Runtime, error) {
-	rt := &Runtime{App: e, Result: result}
+	rt := &Runtime{app: e, Result: result}
 	for _, instance := range result.Instances {
 		err := ctx.Err()
 		if err == nil {
@@ -107,7 +111,7 @@ func (r *Runtime) Stop(ctx context.Context) error {
 }
 
 // BuildAs supports execution-only or compiler-only roots with the same lifecycle handling.
-// Runtime.App is populated only for roots that also implement the application facade.
+// Runtime.App() returns non-nil only for roots that also implement the application facade.
 func BuildAs[T any](ctx context.Context, cfg Config) (T, *Runtime, error) {
 	var zero T
 	if ctx == nil {

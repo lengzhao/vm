@@ -52,12 +52,12 @@ func TestOwnedObjectsRealExecutionRecoveryAndAuthorization(t *testing.T) {
 		t.Fatal(e)
 	}
 	defer func() { rt.Stop(ctx) }()
-	c, e := rt.App.Compile(ctx, ownedContract)
+	c, e := rt.App().Compile(ctx, ownedContract)
 	if e != nil {
 		t.Fatal(e)
 	}
 	deploy := func(n uint64) string {
-		a, e := rt.App.Deploy(ctx, capdeployment.DeploymentRequest{Artifact: c, Input: capdeployment.DeploymentInput{ChainID: "owned", Sender: "test", Nonce: n}})
+		a, e := rt.App().Deploy(ctx, capdeployment.DeploymentRequest{Artifact: c, Input: capdeployment.DeploymentInput{ChainID: "owned", Sender: "test", Nonce: n}})
 		if e != nil {
 			t.Fatal(e)
 		}
@@ -70,7 +70,7 @@ func TestOwnedObjectsRealExecutionRecoveryAndAuthorization(t *testing.T) {
 	}
 	run := func(r capexecution.ExecutionRequest, fail bool) *capexecution.ExecuteResult {
 		t.Helper()
-		v, e := rt.App.Execute(ctx, r)
+		v, e := rt.App().Execute(ctx, r)
 		if (e != nil) != fail {
 			t.Fatalf("%s: %v", r.Function, e)
 		}
@@ -102,7 +102,7 @@ func TestOwnedObjectsRealExecutionRecoveryAndAuthorization(t *testing.T) {
 			inst.Value.(*recoveryFaultRunner).fail.Store(true)
 		}
 	}
-	batch := rt.App.(capbatch.RecoverableBatchExecutor)
+	batch := rt.App().(capbatch.RecoverableBatchExecutor)
 	items, e := batch.ExecuteRecoverableBatch(ctx, batchReq)
 	if e == nil || len(items) != 3 {
 		t.Fatal(items, e)
@@ -117,19 +117,19 @@ func TestOwnedObjectsRealExecutionRecoveryAndAuthorization(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	again, e := rt.App.(capbatch.RecoverableBatchExecutor).ExecuteRecoverableBatch(ctx, batchReq)
+	again, e := rt.App().(capbatch.RecoverableBatchExecutor).ExecuteRecoverableBatch(ctx, batchReq)
 	if e != nil || len(again) != 4 || !reflect.DeepEqual(normalize(t, items), normalize(t, again[:3])) {
 		t.Fatal("replay differs", again, e)
 	}
 	if v := run(req(a, "alice", "Read", "x"), false); string(v.Data) != `"final"` {
 		t.Fatal(string(v.Data))
 	}
-	replay, e := rt.App.(capbatch.RecoverableBatchExecutor).ExecuteRecoverableBatch(ctx, batchReq)
+	replay, e := rt.App().(capbatch.RecoverableBatchExecutor).ExecuteRecoverableBatch(ctx, batchReq)
 	if e != nil || !reflect.DeepEqual(normalize(t, again), normalize(t, replay)) {
 		t.Fatal("completed replay", e)
 	}
 	// EstimateGas DryRun uses the same scoped service, with caller-supplied context.
-	_, e = rt.App.EstimateGas(ctx, a, "Put", &capexecution.EstimateOptions{DryRun: true, Args: []any{"x", "dry"}, CallCtx: req(a, "bob", "Put").CallContext})
+	_, e = rt.App().EstimateGas(ctx, a, "Put", &capexecution.EstimateOptions{DryRun: true, Args: []any{"x", "dry"}, CallCtx: req(a, "bob", "Put").CallContext})
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -180,16 +180,16 @@ func TestOwnedPresetMinimalCapabilitiesAndDisabledDefault(t *testing.T) {
 		t.Fatal(e)
 	}
 	defer rt.Stop(ctx)
-	c, e := rt.App.Compile(ctx, ownedContract)
+	c, e := rt.App().Compile(ctx, ownedContract)
 	if e != nil {
 		t.Fatal(e)
 	}
-	a, e := rt.App.Deploy(ctx, capdeployment.DeploymentRequest{Artifact: c, Input: capdeployment.DeploymentInput{ChainID: "disabled", Sender: "test"}})
+	a, e := rt.App().Deploy(ctx, capdeployment.DeploymentRequest{Artifact: c, Input: capdeployment.DeploymentInput{ChainID: "disabled", Sender: "test"}})
 	if e != nil {
 		t.Fatal(e)
 	}
 	sender := caphost.Address("alice")
-	_, e = rt.App.Execute(ctx, capexecution.ExecutionRequest{Address: a, Function: "Create", Args: []any{"x"}, CallContext: &caphost.CallContext{Sender: &sender}})
+	_, e = rt.App().Execute(ctx, capexecution.ExecutionRequest{Address: a, Function: "Create", Args: []any{"x"}, CallContext: &caphost.CallContext{Sender: &sender}})
 	var ee *capprotocol.ExecutionError
 	if !errors.As(e, &ee) || ee.Code != caphost.CodeStateFailure {
 		t.Fatal("disabled service accepted", e)

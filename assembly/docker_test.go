@@ -72,22 +72,22 @@ func Isolation(hostPath string) bool {
  return readErr!=nil && writeErr!=nil && netErr!=nil && os.Getuid()!=0
 }
 `
-	if _, err := rt.App.Compile(ctx, "package main\nfunc Invalid() int {return unknown}"); err == nil {
+	if _, err := rt.App().Compile(ctx, "package main\nfunc Invalid() int {return unknown}"); err == nil {
 		t.Fatal("invalid sandbox build succeeded")
 	}
-	c, err := rt.App.Compile(ctx, source)
+	c, err := rt.App().Compile(ctx, source)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if c.Manifest.Build.Toolchain.GOOS != "linux" || c.Manifest.Build.Toolchain.ContainerImage != image {
 		t.Fatal("sandbox identity missing")
 	}
-	cached, err := rt.App.Compile(ctx, source)
+	cached, err := rt.App().Compile(ctx, source)
 	if err != nil || cached.ExecutablePath != c.ExecutablePath {
 		t.Fatalf("cache: %v", err)
 	}
 	deploy := func(n uint64) string {
-		a, err := rt.App.Deploy(ctx, capdeployment.DeploymentRequest{Artifact: c, Input: capdeployment.DeploymentInput{ChainID: "sandbox", Sender: "test", Nonce: n}})
+		a, err := rt.App().Deploy(ctx, capdeployment.DeploymentRequest{Artifact: c, Input: capdeployment.DeploymentInput{ChainID: "sandbox", Sender: "test", Nonce: n}})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -96,7 +96,7 @@ func Isolation(hostPath string) bool {
 	a, b := deploy(1), deploy(2)
 	call := func(address, fn string, args ...interface{}) *capexecution.ExecuteResult {
 		t.Helper()
-		r, err := rt.App.Execute(ctx, capexecution.ExecutionRequest{Address: address, Function: fn, Args: args})
+		r, err := rt.App().Execute(ctx, capexecution.ExecutionRequest{Address: address, Function: fn, Args: args})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -113,19 +113,19 @@ func Isolation(hostPath string) bool {
 	if len(call(a, "Write", "good").Events) != 1 {
 		t.Fatal("event lost")
 	}
-	if _, err := rt.App.Execute(ctx, capexecution.ExecutionRequest{Address: a, Function: "FailedWrite"}); err == nil {
+	if _, err := rt.App().Execute(ctx, capexecution.ExecutionRequest{Address: a, Function: "FailedWrite"}); err == nil {
 		t.Fatal("failure succeeded")
 	}
 	if string(call(a, "Read").Data) != `"good"` {
 		t.Fatal("failed execution committed")
 	}
-	if _, err := rt.App.EstimateGas(ctx, a, "Write", &capexecution.EstimateOptions{DryRun: true, Args: []any{"dry"}}); err != nil {
+	if _, err := rt.App().EstimateGas(ctx, a, "Write", &capexecution.EstimateOptions{DryRun: true, Args: []any{"dry"}}); err != nil {
 		t.Fatal(err)
 	}
 	if string(call(a, "Read").Data) != `"good"` {
 		t.Fatal("DryRun committed")
 	}
-	_, err = rt.App.Execute(ctx, capexecution.ExecutionRequest{Address: a, Function: "OOGWrite", CallContext: &caphost.CallContext{GasLimit: caphost.Uint64Ptr(40)}})
+	_, err = rt.App().Execute(ctx, capexecution.ExecutionRequest{Address: a, Function: "OOGWrite", CallContext: &caphost.CallContext{GasLimit: caphost.Uint64Ptr(40)}})
 	var executionError *capprotocol.ExecutionError
 	if !errors.As(err, &executionError) || executionError.Code != capprotocol.CodeGasLimitExceeded {
 		t.Fatalf("expected OOG: %v", err)
@@ -137,7 +137,7 @@ func Isolation(hostPath string) bool {
 	if string(call(b, "Read").Data) != `"child"` {
 		t.Fatal("child state missing")
 	}
-	if _, err := rt.App.Execute(ctx, capexecution.ExecutionRequest{Address: a, Function: "ChildFailure", Args: []interface{}{b}}); err == nil {
+	if _, err := rt.App().Execute(ctx, capexecution.ExecutionRequest{Address: a, Function: "ChildFailure", Args: []interface{}{b}}); err == nil {
 		t.Fatal("parent failure succeeded")
 	}
 	if string(call(b, "Read").Data) != `"child"` {
@@ -181,11 +181,11 @@ esac
 	if err := artifact.Seal(ctx, c, build); err != nil {
 		t.Fatal(err)
 	}
-	address, err := rt.App.Deploy(ctx, capdeployment.DeploymentRequest{Artifact: c, Input: capdeployment.DeploymentInput{ChainID: "test", Sender: "test"}})
+	address, err := rt.App().Deploy(ctx, capdeployment.DeploymentRequest{Artifact: c, Input: capdeployment.DeploymentInput{ChainID: "test", Sender: "test"}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, err := rt.App.Execute(ctx, capexecution.ExecutionRequest{Address: address, Function: "Set"})
+	r, err := rt.App().Execute(ctx, capexecution.ExecutionRequest{Address: address, Function: "Set"})
 	if err == nil || !strings.Contains(err.Error(), "cleanup") {
 		t.Fatalf("cleanup failure lost: %v", err)
 	}

@@ -2,9 +2,9 @@
 
 ## 选择入口
 
-调用方显式导入所需插件或 `plugins/all`，通过 `vm.Open(ctx, cfg)` 创建 Runtime；YAML 可用 `assembly.Load(ctx, reader)`，调用 `rt.App` 的 `Compile`、`GenerateABI`、`Deploy`、`Get`、`Execute`、`EstimateGas`，全部接收 context。结束后用独立、有期限的清理 context 调用 `rt.Stop`，不要复用已取消的请求 context。
+调用方显式导入所需插件或 `plugins/all`，通过 `vm.Open(ctx, cfg)` 创建 Runtime；YAML 可用 `assembly.Load(ctx, reader)`，调用 `rt.App()` 的 `Compile`、`GenerateABI`、`Deploy`、`Get`、`Execute`、`EstimateGas`，全部接收 context。结束后用独立、有期限的清理 context 调用 `rt.Stop`，不要复用已取消的请求 context。
 
-`cfg` 为 assembly.Config，默认图通过 `assembly.DefaultConfig(assembly.Options{...})` 生成，默认根 ID 为 vm。Runtime.App 是 cap/app.App，不保留旧构造器或最近结果 getter。编译返回 cap/artifact.Artifact，部署使用 cap/deployment.DeploymentRequest{Artifact: artifact, Input: input}，Get 返回 cap/contract.Contract。核心契约见 cap/app、cap/contract、cap/execution；完整示例见 [README](../README.md)，扩展见 [插件指南](plugins.md)。
+`cfg` 为 assembly.Config，默认图通过 `assembly.DefaultConfig(assembly.Options{...})` 生成，默认根 ID 为 vm。Runtime.App() 是 cap/app.App，不保留旧构造器或最近结果 getter。编译返回 cap/artifact.Artifact，部署使用 cap/deployment.DeploymentRequest{Artifact: artifact, Input: input}，Get 返回 cap/contract.Contract。核心契约见 cap/app、cap/contract、cap/execution；完整示例见 [README](../README.md)，扩展见 [插件指南](plugins.md)。
 
 ## 从最小合约到状态合约
 

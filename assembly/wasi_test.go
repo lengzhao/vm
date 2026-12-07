@@ -43,11 +43,11 @@ func loadWASI(t testing.TB, source string) (*assembly.Runtime, string) {
 			t.Error(err)
 		}
 	})
-	c, err := rt.App.Compile(ctx, source)
+	c, err := rt.App().Compile(ctx, source)
 	if err != nil {
 		t.Fatal(err)
 	}
-	a, err := rt.App.Deploy(ctx, capdeployment.DeploymentRequest{Artifact: c, Input: capdeployment.DeploymentInput{ChainID: "wasi", Sender: "test"}})
+	a, err := rt.App().Deploy(ctx, capdeployment.DeploymentRequest{Artifact: c, Input: capdeployment.DeploymentInput{ChainID: "wasi", Sender: "test"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -81,7 +81,7 @@ func TestWASIHostTransactions(t *testing.T) {
 	call := func(addr, fn string, args ...any) *capexecution.ExecuteResult {
 		t.Helper()
 		started := time.Now()
-		r, err := rt.App.Execute(ctx, capexecution.ExecutionRequest{Address: addr, Function: fn, Args: args})
+		r, err := rt.App().Execute(ctx, capexecution.ExecutionRequest{Address: addr, Function: fn, Args: args})
 		t.Logf("%s elapsed=%s err=%v", fn, time.Since(started), err)
 		if err != nil {
 			t.Fatal(fn, err)
@@ -94,19 +94,19 @@ func TestWASIHostTransactions(t *testing.T) {
 	if len(call(a, "Write", "good").Events) != 1 {
 		t.Fatal("event missing")
 	}
-	if _, err := rt.App.Execute(ctx, capexecution.ExecutionRequest{Address: a, Function: "FailedWrite"}); err == nil {
+	if _, err := rt.App().Execute(ctx, capexecution.ExecutionRequest{Address: a, Function: "FailedWrite"}); err == nil {
 		t.Fatal("business failure succeeded")
 	}
 	if string(call(a, "Read").Data) != `"good"` {
 		t.Fatal("failure committed")
 	}
-	if _, err := rt.App.EstimateGas(ctx, a, "Write", &capexecution.EstimateOptions{DryRun: true, Args: []any{"dry"}}); err != nil {
+	if _, err := rt.App().EstimateGas(ctx, a, "Write", &capexecution.EstimateOptions{DryRun: true, Args: []any{"dry"}}); err != nil {
 		t.Fatal(err)
 	}
 	if string(call(a, "Read").Data) != `"good"` {
 		t.Fatal("DryRun committed")
 	}
-	_, err := rt.App.Execute(ctx, capexecution.ExecutionRequest{Address: a, Function: "OOGWrite", CallContext: &caphost.CallContext{GasLimit: caphost.Uint64Ptr(40)}})
+	_, err := rt.App().Execute(ctx, capexecution.ExecutionRequest{Address: a, Function: "OOGWrite", CallContext: &caphost.CallContext{GasLimit: caphost.Uint64Ptr(40)}})
 	var ee *capprotocol.ExecutionError
 	if !errors.As(err, &ee) || ee.Code != capprotocol.CodeGasLimitExceeded {
 		t.Fatalf("OOG: %v", err)
@@ -114,12 +114,12 @@ func TestWASIHostTransactions(t *testing.T) {
 	if string(call(a, "Read").Data) != `"good"` {
 		t.Fatal("OOG committed")
 	}
-	c, err := rt.App.Get(ctx, a)
+	c, err := rt.App().Get(ctx, a)
 	if err != nil {
 		t.Fatal(err)
 	}
 	c2 := *c.Artifact
-	b, err := rt.App.Deploy(ctx, capdeployment.DeploymentRequest{Artifact: &c2, Input: capdeployment.DeploymentInput{ChainID: "wasi", Sender: "test", Nonce: 1}})
+	b, err := rt.App().Deploy(ctx, capdeployment.DeploymentRequest{Artifact: &c2, Input: capdeployment.DeploymentInput{ChainID: "wasi", Sender: "test", Nonce: 1}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -127,7 +127,7 @@ func TestWASIHostTransactions(t *testing.T) {
 	if string(call(b, "Read").Data) != `"child"` {
 		t.Fatal("child write missing")
 	}
-	if _, err := rt.App.Execute(ctx, capexecution.ExecutionRequest{Address: a, Function: "ChildFailure", Args: []any{b}}); err == nil {
+	if _, err := rt.App().Execute(ctx, capexecution.ExecutionRequest{Address: a, Function: "ChildFailure", Args: []any{b}}); err == nil {
 		t.Fatal("parent failure succeeded")
 	}
 	if string(call(b, "Read").Data) != `"child"` {
@@ -153,11 +153,11 @@ func TestWASIMatchesNativeAndConcurrentCalls(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		c, err := rt.App.Compile(context.Background(), source)
+		c, err := rt.App().Compile(context.Background(), source)
 		if err != nil {
 			t.Fatal(err)
 		}
-		a, err := rt.App.Deploy(context.Background(), capdeployment.DeploymentRequest{Artifact: c, Input: capdeployment.DeploymentInput{ChainID: "test", Sender: "test"}})
+		a, err := rt.App().Deploy(context.Background(), capdeployment.DeploymentRequest{Artifact: c, Input: capdeployment.DeploymentInput{ChainID: "test", Sender: "test"}})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -168,7 +168,7 @@ func TestWASIMatchesNativeAndConcurrentCalls(t *testing.T) {
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
-				r, e := rt.App.Execute(context.Background(), capexecution.ExecutionRequest{Address: a, Function: "Value", Args: []any{json.Number("18446744073709551615")}})
+				r, e := rt.App().Execute(context.Background(), capexecution.ExecutionRequest{Address: a, Function: "Value", Args: []any{json.Number("18446744073709551615")}})
 				if e != nil {
 					errs <- e
 				} else {
@@ -223,15 +223,15 @@ func TestWASIInterpreterChoice(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer rt.Stop(context.Background())
-	c, err := rt.App.Compile(context.Background(), "package main\nfunc Add(a,b int64)int64{return a+b}")
+	c, err := rt.App().Compile(context.Background(), "package main\nfunc Add(a,b int64)int64{return a+b}")
 	if err != nil {
 		t.Fatal(err)
 	}
-	a, err := rt.App.Deploy(context.Background(), capdeployment.DeploymentRequest{Artifact: c, Input: capdeployment.DeploymentInput{ChainID: "test", Sender: "test"}})
+	a, err := rt.App().Deploy(context.Background(), capdeployment.DeploymentRequest{Artifact: c, Input: capdeployment.DeploymentInput{ChainID: "test", Sender: "test"}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, err := rt.App.Execute(context.Background(), capexecution.ExecutionRequest{Address: a, Function: "Add", Args: []any{2, 3}})
+	r, err := rt.App().Execute(context.Background(), capexecution.ExecutionRequest{Address: a, Function: "Add", Args: []any{2, 3}})
 	if err != nil || string(r.Data) != "5" {
 		t.Fatalf("interpreter: %v %v", r, err)
 	}
@@ -244,7 +244,7 @@ func TestWASIIsolation(t *testing.T) {
 	ctx := context.Background()
 	call := func(addr, fn string, args ...any) *capexecution.ExecuteResult {
 		t.Helper()
-		r, err := rt.App.Execute(ctx, capexecution.ExecutionRequest{Address: addr, Function: fn, Args: args})
+		r, err := rt.App().Execute(ctx, capexecution.ExecutionRequest{Address: addr, Function: fn, Args: args})
 		if err != nil {
 			t.Fatal(fn, err)
 		}
@@ -268,7 +268,7 @@ func TestWASIResources(t *testing.T) {
 	rt, a := loadWASI(t, wasiResourceContract)
 	ctx := context.Background()
 	for _, fn := range []string{"Allocate", "Flood"} {
-		_, err := rt.App.Execute(ctx, capexecution.ExecutionRequest{Address: a, Function: fn})
+		_, err := rt.App().Execute(ctx, capexecution.ExecutionRequest{Address: a, Function: fn})
 		var ee *capprotocol.ExecutionError
 		if !errors.As(err, &ee) {
 			t.Fatalf("%s resource limit missing: %v", fn, err)

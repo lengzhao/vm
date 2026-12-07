@@ -69,7 +69,7 @@ plugins:
 rt, err := assembly.Load(ctx, configReader)
 if err != nil { return err }
 defer rt.Stop(context.Background())
-batch, ok := rt.App.(capbatch.BatchExecutor)
+batch, ok := rt.App().(capbatch.BatchExecutor)
 if !ok { return fmt.Errorf("batch capability not configured") }
 items, err := batch.ExecuteBatch(ctx, requests)
 // 即使 err 非 nil，items 对应的成功前缀仍已提交。

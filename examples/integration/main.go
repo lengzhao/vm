@@ -60,11 +60,11 @@ func run(ctx context.Context, cfg assembly.Config) (err error) {
 		return err
 	}
 	defer func() { err = errors.Join(err, stop(rt)) }()
-	c, err := rt.App.Compile(ctx, source)
+	c, err := rt.App().Compile(ctx, source)
 	if err != nil {
 		return err
 	}
-	address, err := rt.App.Deploy(ctx, capdeployment.DeploymentRequest{Artifact: c, Input: capdeployment.DeploymentInput{ChainID: "integration-demo", Sender: "alice", Nonce: 0}})
+	address, err := rt.App().Deploy(ctx, capdeployment.DeploymentRequest{Artifact: c, Input: capdeployment.DeploymentInput{ChainID: "integration-demo", Sender: "alice", Nonce: 0}})
 	if err != nil {
 		return err
 	}
@@ -76,7 +76,7 @@ func run(ctx context.Context, cfg assembly.Config) (err error) {
 		{Address: address, Function: "Create", Args: []any{"greeting"}, CallContext: cc},
 		{Address: address, Function: "Read", Args: []any{"greeting"}, CallContext: cc},
 	}}
-	batch, ok := rt.App.(capbatch.RecoverableBatchExecutor)
+	batch, ok := rt.App().(capbatch.RecoverableBatchExecutor)
 	if !ok {
 		return fmt.Errorf("preset must provide RecoverableBatchExecutor")
 	}
@@ -102,7 +102,7 @@ func run(ctx context.Context, cfg assembly.Config) (err error) {
 		return err
 	}
 	defer func() { err = errors.Join(err, stop(reopened)) }()
-	replay, err := reopened.App.(capbatch.RecoverableBatchExecutor).ExecuteRecoverableBatch(ctx, request)
+	replay, err := reopened.App().(capbatch.RecoverableBatchExecutor).ExecuteRecoverableBatch(ctx, request)
 	if err != nil {
 		return err
 	}

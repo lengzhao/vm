@@ -74,12 +74,12 @@ func TestParallelMatchesRealSerialExecution(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer rt.Stop(ctx)
-			c, err := rt.App.Compile(ctx, batchContract)
+			c, err := rt.App().Compile(ctx, batchContract)
 			if err != nil {
 				t.Fatal(err)
 			}
 			deploy := func(n uint64) string {
-				a, e := rt.App.Deploy(ctx, capdeployment.DeploymentRequest{Artifact: c, Input: capdeployment.DeploymentInput{ChainID: "batch", Sender: "test", Nonce: n}})
+				a, e := rt.App().Deploy(ctx, capdeployment.DeploymentRequest{Artifact: c, Input: capdeployment.DeploymentInput{ChainID: "batch", Sender: "test", Nonce: n}})
 				if e != nil {
 					t.Fatal(e)
 				}
@@ -91,11 +91,11 @@ func TestParallelMatchesRealSerialExecution(t *testing.T) {
 			var items []capbatch.BatchItemResult
 			if workers == 0 {
 				for _, req := range requests {
-					r, e := rt.App.Execute(ctx, req)
+					r, e := rt.App().Execute(ctx, req)
 					items = append(items, capbatch.BatchItemResult{Result: r, Err: e})
 				}
 			} else {
-				batch, ok := rt.App.(capbatch.BatchExecutor)
+				batch, ok := rt.App().(capbatch.BatchExecutor)
 				if !ok {
 					t.Fatal("batch capability missing")
 				}
@@ -107,7 +107,7 @@ func TestParallelMatchesRealSerialExecution(t *testing.T) {
 			got := normalize(t, items)
 			var final []string
 			for _, addr := range []string{a, b} {
-				r, e := rt.App.Execute(ctx, capexecution.ExecutionRequest{Address: addr, Function: "Read"})
+				r, e := rt.App().Execute(ctx, capexecution.ExecutionRequest{Address: addr, Function: "Read"})
 				if e != nil {
 					t.Fatal(e)
 				}
@@ -157,7 +157,7 @@ func TestParallelPreset(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer rt.Stop(context.Background())
-	if _, ok := rt.App.(capbatch.BatchExecutor); !ok {
+	if _, ok := rt.App().(capbatch.BatchExecutor); !ok {
 		t.Fatal("preset lacks batch executor")
 	}
 }

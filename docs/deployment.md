@@ -11,7 +11,7 @@ input := capdeployment.DeploymentInput{
     Nonce: 42,
     Salt: [32]byte{7},
 }
-address, err := rt.App.Deploy(ctx, capdeployment.DeploymentRequest{
+address, err := rt.App().Deploy(ctx, capdeployment.DeploymentRequest{
     Artifact: artifact,
     Input: input,
 })
