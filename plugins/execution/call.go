@@ -13,7 +13,6 @@ import (
 	capprotocol "github.com/lengzhao/vm/cap/protocol"
 	caprunner "github.com/lengzhao/vm/cap/runner"
 	capstate "github.com/lengzhao/vm/cap/state"
-	"github.com/lengzhao/vm/contractapi"
 	"github.com/lengzhao/vm/plugins/callcontext"
 	"github.com/lengzhao/vm/plugins/objects/defaultobject"
 )
@@ -162,7 +161,7 @@ func (f *callFrame) Call(ctx context.Context, req capcall.CrossCallRequest) (*ca
 	if req.Address == "" || req.Function == "" {
 		return reject(callError(capcall.CodeCallFailure, "target address and function required"))
 	}
-	if req.GasConsumed < f.floor || req.GasConsumed-f.floor < contractapi.GasCrossCall {
+	if req.GasConsumed < f.floor || req.GasConsumed-f.floor < capprotocol.GasCrossCall {
 		return reject(callError(capprotocol.CodeInvalidResponse, "undercharged cross-contract call"))
 	}
 	f.floor = req.GasConsumed
@@ -176,7 +175,7 @@ func (f *callFrame) Call(ctx context.Context, req capcall.CrossCallRequest) (*ca
 	}
 	remaining := uint64(0)
 	if f.limit > 0 {
-		if req.GasConsumed >= f.limit || f.limit-req.GasConsumed < contractapi.GasEntryBase {
+		if req.GasConsumed >= f.limit || f.limit-req.GasConsumed < capprotocol.GasEntryBase {
 			return reject(callError(capprotocol.CodeGasLimitExceeded, "insufficient remaining gas for child"))
 		}
 		remaining = f.limit - req.GasConsumed

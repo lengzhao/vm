@@ -28,7 +28,7 @@ type GasMetering interface {
 
 | 计费点 | 消耗 | 实现 |
 |--------|------|------|
-| 入口基础 Gas | 10 | entry：`InitGas` + `ConsumeGas(10)` |
+| 入口基础 Gas | 10 | entry：`contractruntime.Begin` + `contractruntime.ConsumeGas(10)` |
 | 函数入口 | 1 | 编译注入 `__vmConsumeGas(1)`，委托 `contractapi.ConsumeGas` |
 | `for` / `range` 每次迭代 | 1 | 同上 |
 | BlockHeight / BlockTime / Sender / ContractAddress | 1 | `contractapi` 内部 |

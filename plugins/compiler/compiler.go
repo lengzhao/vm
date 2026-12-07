@@ -25,6 +25,7 @@ import (
 	capgas "github.com/lengzhao/vm/cap/gas"
 	capprotocol "github.com/lengzhao/vm/cap/protocol"
 	"github.com/lengzhao/vm/plugins/artifact"
+	"github.com/lengzhao/vm/plugins/contractruntime"
 )
 
 // Compiler 编译器模块实现
@@ -182,60 +183,22 @@ func (c *Compiler) buildExecutable(parent context.Context, tc capbuilder.Toolcha
 		return nil, err
 	}
 	defer os.RemoveAll(buildDir)
-	if err := os.MkdirAll(filepath.Join(buildDir, "contractapi"), 0755); err != nil {
-		return nil, err
-	}
-
 	normalized, err := ensurePackageMain(contractCode)
 	if err != nil {
 		return nil, err
 	}
-
-	contractPath := filepath.Join(buildDir, "contract.go")
-	entryPath := filepath.Join(buildDir, "entry.go")
-	apiPath := filepath.Join(buildDir, "contractapi", "contractapi.go")
-	apiGasPath := filepath.Join(buildDir, "contractapi", "gas.go")
-	apiCallPath := filepath.Join(buildDir, "contractapi", "call.go")
-	apiObjectPath := filepath.Join(buildDir, "contractapi", "object.go")
-	apiProtocolPath := filepath.Join(buildDir, "contractapi", "protocol.go")
-	apiModPath := filepath.Join(buildDir, "contractapi", "go.mod")
-	modPath := filepath.Join(buildDir, "go.mod")
-
-	if err := os.WriteFile(contractPath, []byte(normalized), 0644); err != nil {
-		return nil, err
-	}
-	if err := os.WriteFile(entryPath, []byte(entryCode), 0644); err != nil {
-		return nil, err
-	}
-	if err := os.WriteFile(apiPath, []byte(embeddedContractAPISource), 0644); err != nil {
-		return nil, err
-	}
-	if err := os.WriteFile(apiGasPath, []byte(embeddedContractAPIGasSource), 0644); err != nil {
-		return nil, err
-	}
-	if err := os.WriteFile(apiCallPath, []byte(embeddedContractAPICallSource), 0644); err != nil {
-		return nil, err
-	}
-	if err := os.WriteFile(apiObjectPath, []byte(embeddedContractAPIObjectSource), 0644); err != nil {
-		return nil, err
-	}
-	if err := os.WriteFile(apiProtocolPath, []byte(embeddedContractAPIProtocolSource), 0644); err != nil {
-		return nil, err
-	}
-	if err := os.WriteFile(apiModPath, []byte("module github.com/lengzhao/vm/contractapi\n\ngo 1.22\n"), 0644); err != nil {
-		return nil, err
-	}
-
-	modContent := fmt.Sprintf(`module contract_%s
-
-go 1.22
-
-require github.com/lengzhao/vm/contractapi v0.0.0
-
-replace github.com/lengzhao/vm/contractapi => ./contractapi
-`, hash)
-	if err := os.WriteFile(modPath, []byte(modContent), 0644); err != nil {
-		return nil, err
+	files := contractruntime.SourceFiles()
+	files["contract.go"] = normalized
+	files["entry.go"] = entryCode
+	files["go.mod"] = "module github.com/lengzhao/vm\n\ngo 1.22\n"
+	for name, source := range files {
+		path := filepath.Join(buildDir, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+			return nil, err
+		}
+		if err := os.WriteFile(path, []byte(source), 0644); err != nil {
+			return nil, err
+		}
 	}
 
 	timeout := c.buildTimeout
@@ -357,13 +320,7 @@ func generateBuildHash(sourceCode string) string {
 	h := sha256.New()
 	_, _ = fmt.Fprintf(h, "%s\x00%s\x00%s\x00%s", compilerBuildID, runtime.Version(), runtime.GOOS, runtime.GOARCH)
 	_, _ = h.Write([]byte{0})
-	_, _ = h.Write([]byte(embeddedContractAPISource))
-	_, _ = h.Write([]byte{0})
-	_, _ = h.Write([]byte(embeddedContractAPIGasSource))
-	_, _ = h.Write([]byte{0})
-	_, _ = h.Write([]byte(embeddedContractAPIProtocolSource))
-	_, _ = h.Write([]byte(embeddedContractAPIObjectSource))
-	_, _ = h.Write([]byte(embeddedContractAPICallSource))
+	_, _ = h.Write([]byte(artifact.RuntimeDigest()))
 	_, _ = h.Write([]byte(sourceCode))
 	return hex.EncodeToString(h.Sum(nil))
 }

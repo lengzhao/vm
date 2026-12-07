@@ -13,7 +13,6 @@ import (
 	caphost "github.com/lengzhao/vm/cap/host"
 	capprotocol "github.com/lengzhao/vm/cap/protocol"
 	caprunner "github.com/lengzhao/vm/cap/runner"
-	"github.com/lengzhao/vm/contractapi"
 	"github.com/lengzhao/vm/plugins/callcontext"
 )
 
@@ -37,7 +36,7 @@ type Session struct {
 
 func NewSession(ctx context.Context, env []string, reply io.Writer, cancel context.CancelFunc) *Session {
 	store, _ := caphost.ObjectStoreFromContext(ctx)
-	s := &Session{ctx: ctx, stdout: objectOutput{boundedOutput: boundedOutput{limit: maxContractOutput, cancel: cancel}, ctx: ctx, reply: reply, store: store, gasFloor: contractapi.GasEntryBase}, stderr: boundedOutput{limit: maxContractOutput, cancel: cancel}}
+	s := &Session{ctx: ctx, stdout: objectOutput{boundedOutput: boundedOutput{limit: maxContractOutput, cancel: cancel}, ctx: ctx, reply: reply, store: store, gasFloor: capprotocol.GasEntryBase}, stderr: boundedOutput{limit: maxContractOutput, cancel: cancel}}
 	for _, entry := range env {
 		if strings.HasPrefix(entry, "VM_GAS_LIMIT=") {
 			s.stdout.gasLimit, _ = strconv.ParseUint(strings.TrimPrefix(entry, "VM_GAS_LIMIT="), 10, 64)
@@ -51,7 +50,7 @@ func (s *Session) Result(runErr error) (*caprunner.CallResult, error) {
 	result := &caprunner.CallResult{Stdout: s.stdout.String(), Stderr: s.stderr.String()}
 	// Retain the host-validated lower bound even when no valid final response
 	// arrives. The initial entry charge alone is not evidence of execution.
-	if s.stdout.gasFloor > contractapi.GasEntryBase {
+	if s.stdout.gasFloor > capprotocol.GasEntryBase {
 		result.GasConsumed = s.stdout.gasFloor
 	}
 	if s.stdout.exceeded || s.stderr.exceeded {

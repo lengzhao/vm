@@ -9,7 +9,6 @@ import (
 	capcall "github.com/lengzhao/vm/cap/call"
 	caphost "github.com/lengzhao/vm/cap/host"
 	capprotocol "github.com/lengzhao/vm/cap/protocol"
-	"github.com/lengzhao/vm/contractapi"
 )
 
 func (o *objectOutput) handleCall(line []byte) error {
@@ -19,7 +18,7 @@ func (o *objectOutput) handleCall(line []byte) error {
 		o.cancel()
 		return err
 	}
-	var req contractapi.CrossCallRequest
+	var req capprotocol.CrossCallRequest
 	decoder := json.NewDecoder(bytes.NewReader(line))
 	decoder.DisallowUnknownFields()
 	decoder.UseNumber()
@@ -30,7 +29,7 @@ func (o *objectOutput) handleCall(line []byte) error {
 	if req.Version != capprotocol.ProtocolVersion || req.Gas == nil || req.Args == nil || req.Address == "" || req.Function == "" || o.calls > caphost.MaxObjectCalls {
 		return reject(capprotocol.CodeInvalidResponse, fmt.Errorf("invalid cross-call request"))
 	}
-	if *req.Gas < o.gasFloor || *req.Gas-o.gasFloor < contractapi.GasCrossCall {
+	if *req.Gas < o.gasFloor || *req.Gas-o.gasFloor < capprotocol.GasCrossCall {
 		return reject(capprotocol.CodeInvalidResponse, fmt.Errorf("undercharged cross-call"))
 	}
 	if o.gasLimit > 0 && *req.Gas >= o.gasLimit {
@@ -70,7 +69,7 @@ func (o *objectOutput) handleCall(line []byte) error {
 	}
 	ok = true
 	gas := result.GasConsumed
-	payload, err := json.Marshal(contractapi.CrossCallResponse{Version: capprotocol.ProtocolVersion, OK: &ok, Result: data, Gas: &gas})
+	payload, err := json.Marshal(capprotocol.CrossCallResponse{Version: capprotocol.ProtocolVersion, OK: &ok, Result: data, Gas: &gas})
 	if err != nil {
 		return reject(capprotocol.CodeInvalidResponse, err)
 	}

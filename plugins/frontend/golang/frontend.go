@@ -121,7 +121,7 @@ func (c *Frontend) GenerateEntry(contractABI *abi.ABI) (string, error) {
 	}
 
 	b.WriteString(`	default:
-		__vmFail(__vmAPI.CodeUnknownFunction, "unknown function: " + req.Function)
+		__vmFail(__vmProtocol.CodeUnknownFunction, "unknown function: " + req.Function)
 	}
 }
 `)
@@ -136,7 +136,7 @@ func (c *Frontend) GenerateEntry(contractABI *abi.ABI) (string, error) {
 func generateFunctionCase(fn abi.Function) (string, error) {
 	var b strings.Builder
 	fmt.Fprintf(&b, "case %q:\n", fn.Name)
-	fmt.Fprintf(&b, "if len(req.Args) != %d { __vmFail(__vmAPI.CodeInvalidArguments, %q) }\n", len(fn.Inputs), "wrong argument count for "+fn.Name)
+	fmt.Fprintf(&b, "if len(req.Args) != %d { __vmFail(__vmProtocol.CodeInvalidArguments, %q) }\n", len(fn.Inputs), "wrong argument count for "+fn.Name)
 	args := make([]string, len(fn.Inputs))
 	for i, input := range fn.Inputs {
 		parser, _, err := parserForType(input.Type)
@@ -145,7 +145,7 @@ func generateFunctionCase(fn abi.Function) (string, error) {
 		}
 		args[i] = fmt.Sprintf("__vmArg%d", i)
 		fmt.Fprintf(&b, "%s, __vmArgErr%d := %s(req.Args[%d])\n", args[i], i, parser, i)
-		fmt.Fprintf(&b, "if __vmArgErr%d != nil { __vmFail(__vmAPI.CodeInvalidArguments, %q + __vmArgErr%d.Error()) }\n", i, fmt.Sprintf("invalid arg %d (%s): ", i, input.Type), i)
+		fmt.Fprintf(&b, "if __vmArgErr%d != nil { __vmFail(__vmProtocol.CodeInvalidArguments, %q + __vmArgErr%d.Error()) }\n", i, fmt.Sprintf("invalid arg %d (%s): ", i, input.Type), i)
 	}
 	outputs := make([]string, len(fn.Outputs))
 	for i := range outputs {
@@ -157,7 +157,7 @@ func generateFunctionCase(fn abi.Function) (string, error) {
 	fmt.Fprintf(&b, "%s(%s)\n", fn.Name, strings.Join(args, ", "))
 	if len(outputs) > 0 && fn.Outputs[len(outputs)-1].Type == "error" {
 		last := outputs[len(outputs)-1]
-		fmt.Fprintf(&b, "if %s != nil { __vmFail(__vmAPI.CodeContractError, %s.Error()) }\n", last, last)
+		fmt.Fprintf(&b, "if %s != nil { __vmFail(__vmProtocol.CodeContractError, %s.Error()) }\n", last, last)
 		outputs = outputs[:len(outputs)-1]
 	}
 	result := "nil"

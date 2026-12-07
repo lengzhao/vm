@@ -64,6 +64,6 @@ Get 回复的 exists / value 表示真实字段结果；Set/Delete 的回复无�
 
 内存后端仅在当前实例存活期间保存数据，VM 重建或进程重启后不会恢复状态。合约文件持久化与对象状态持久化是两种独立能力，当前没有持久化状态后端。
 
-本次版本为：调用协议 3、ABI schema 1、`contractapi-v3-call`、`go-gas-v3-call`、编译流水线 `pipeline-v15-plugin-build`，源码策略为 `go-development-v3-call` / `go-deterministic-v3-call`。产物清单绑定新增 Object runtime 源码。旧产物要求重新编译部署，不提供协议 v1 兼容分支。
+本次版本为：调用协议 3、ABI schema 1、`contract-runtime-v4-host-api`、`go-gas-v4-host-api`、编译流水线 `pipeline-v16-host-api`，源码策略为 `go-development-v4-host-api` / `go-deterministic-v4-host-api`。产物清单绑定新增 Object runtime 源码。旧产物要求重新编译部署，不提供协议 v1 兼容分支。
 
 多对象、所有权和转移不在本次范围；C3 已实现跨合约共享临时 store/Gas、重入与深度限制，见 [跨合约调用](cross_contract.md)；D3 负责细粒度冲突和确定性并行。

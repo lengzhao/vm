@@ -73,7 +73,7 @@ func TestReviewerNeedsNoAllowlistMethods(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer rt.Stop(context.Background())
-	if _, err := rt.App().GenerateABI(context.Background(), "source"); !errors.Is(err, rejected) {
+	if _, err := rt.App().GenerateABI(context.Background(), "package main; func F() {}"); !errors.Is(err, rejected) {
 		t.Fatal(err)
 	}
 }

@@ -15,7 +15,7 @@ import (
 	"github.com/lengzhao/vm/abi"
 	capartifact "github.com/lengzhao/vm/cap/artifact"
 	capprotocol "github.com/lengzhao/vm/cap/protocol"
-	"github.com/lengzhao/vm/contractapi"
+	"github.com/lengzhao/vm/plugins/contractruntime"
 )
 
 func Digest(data []byte) string {
@@ -32,7 +32,7 @@ func JSONDigest(value any) (string, error) {
 }
 
 func RuntimeDigest() string {
-	digest, _ := JSONDigest([]string{contractapi.Source, contractapi.GasSource, contractapi.ProtocolSource, contractapi.ObjectSource, contractapi.CallSource})
+	digest, _ := JSONDigest(contractruntime.SourceFiles())
 	return digest
 }
 

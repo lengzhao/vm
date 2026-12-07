@@ -2,6 +2,7 @@ package gas
 
 import (
 	"fmt"
+	capprotocol "github.com/lengzhao/vm/cap/protocol"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -9,24 +10,23 @@ import (
 	"strings"
 
 	capgas "github.com/lengzhao/vm/cap/gas"
-	"github.com/lengzhao/vm/contractapi"
 )
 
 // 已知 API 名称 → 单次调用 Gas（与 contractapi 常量一致）。
 var gasAPITable = map[string]uint64{
-	"BlockHeight":     contractapi.GasBlockHeight,
-	"BlockTime":       contractapi.GasBlockTime,
-	"Sender":          contractapi.GasSender,
-	"ContractAddress": contractapi.GasContractAddr,
-	"Log":             contractapi.GasLog,
-	"Call":            contractapi.GasCrossCall,
-	"Object.Get":      contractapi.GasObjectGet,
-	"Object.Set":      contractapi.GasObjectSet,
-	"Object.Delete":   contractapi.GasObjectDelete,
-	"CreateObject":    contractapi.GasObjectCreate,
-	"Object.Owner":    contractapi.GasObjectGet,
-	"Object.Transfer": contractapi.GasObjectTransfer,
-	"Object.Destroy":  contractapi.GasObjectDestroy,
+	"BlockHeight":     capprotocol.GasBlockHeight,
+	"BlockTime":       capprotocol.GasBlockTime,
+	"Sender":          capprotocol.GasSender,
+	"ContractAddress": capprotocol.GasContractAddr,
+	"Log":             capprotocol.GasLog,
+	"Call":            capprotocol.GasCrossCall,
+	"Object.Get":      capprotocol.GasObjectGet,
+	"Object.Set":      capprotocol.GasObjectSet,
+	"Object.Delete":   capprotocol.GasObjectDelete,
+	"CreateObject":    capprotocol.GasObjectCreate,
+	"Object.Owner":    capprotocol.GasObjectGet,
+	"Object.Transfer": capprotocol.GasObjectTransfer,
+	"Object.Destroy":  capprotocol.GasObjectDestroy,
 }
 
 // BuildGasProfile 在注入前对原始合约源码做 AST 扫描，生成 capgas.GasProfile。
@@ -42,7 +42,7 @@ func BuildGasProfile(source string) (*capgas.GasProfile, error) {
 
 	profile := &capgas.GasProfile{
 		Version:   1,
-		EntryGas:  contractapi.GasEntryBase,
+		EntryGas:  capprotocol.GasEntryBase,
 		Functions: make(map[string]capgas.FunctionGasProfile),
 	}
 
@@ -73,7 +73,7 @@ func EstimateFromProfile(p *capgas.GasProfile, function string, loopBound uint64
 	}
 
 	entry := p.EntryGas
-	funcs := uint64(fp.FuncEntries) * contractapi.GasFuncOrLoop
+	funcs := uint64(fp.FuncEntries) * capprotocol.GasFuncOrLoop
 	loops := uint64(fp.LoopSites) * loopBound
 
 	var api uint64

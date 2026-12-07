@@ -8,13 +8,13 @@
 
 ### 2.1 编译期注入（已实现）
 
-编译阶段在以下位置插入 `contractapi.ConsumeGas`：
+编译阶段在以下位置插入生成入口私有桥接 `__vmConsumeGas`（转发到 Host 运行时）：
 
 - 每个导出/内部函数及匿名函数入口（1 Gas）
 - `for` / `range` 循环体开头（每次迭代 1 Gas）
-- 执行入口固定基础 Gas（`contractapi.InitGas` + `ConsumeGas(10)`）
+- 执行入口固定基础 Gas（`contractruntime.Begin` + `contractruntime.ConsumeGas(10)`）
 
-合约进程通过环境变量 `VM_GAS_LIMIT` 接收上限，JSON 响应中回报 `gas`（即 `contractapi.GasUsed()`）。
+合约进程通过环境变量 `VM_GAS_LIMIT` 接收上限，JSON 响应中回报 `gas`（即 `contractruntime.GasUsed()`）。
 
 Deploy 同时落盘 `gas_profile.json`，供静态 `EstimateGas` 使用。
 
@@ -61,7 +61,7 @@ Deploy 同时落盘 `gas_profile.json`，供静态 `EstimateGas` 使用。
 ### 4.1 Gas限制机制
 
 - 每个合约执行都有最大 Gas 限制（`VM_GAS_LIMIT` / `CallContext.GasLimit`）
-- 超限时 `contractapi.ConsumeGas` panic，合约进程以 `ok=false` 结束
+- 超限时 运行时私有计数器抛出专用 Gas panic（不是可伪造的字符串），合约进程以 `ok=false` 结束
 - Runner / Engine 将该错误向上返回
 
 ### 4.2 超限处理流程
@@ -73,13 +73,13 @@ Deploy 同时落盘 `gas_profile.json`，供静态 `EstimateGas` 使用。
 
 ## 5. 实现细节
 
-### 5.1 合约侧计数器（`contractapi`）
+### 5.1 编译器拥有的计数器（`plugins/contractruntime`）
 
 ```go
-func InitGas(limit uint64)
-func ConsumeGas(amount uint64) // 超限 panic("gas limit exceeded")
+// 仅编译生成入口导入；contractapi 不暴露以下控制能力。
+func Begin(limit uint64, reader io.Reader, writer io.Writer)
+func ConsumeGas(amount uint64)
 func GasUsed() uint64
-func ResetGas()
 ```
 
 ### 5.2 宿主侧计量
@@ -88,7 +88,7 @@ func ResetGas()
 
 ### 5.3 GasProfile
 
-路径：`contracts/{address}/gas_profile.json`
+画像保存在产物清单中，部署引用不可变代码。
 
 Compile 对原始源码 AST 扫描生成 Profile；Deploy 落盘。扫描规则：
 
@@ -149,7 +149,7 @@ Gas 初始化/重置等管理符号仅供编译器入口使用。合约源码禁
 
 ## 默认 Object Gas（C2）
 
-Get / Set / Delete 固定为 5 / 10 / 5，字段与消息总量受独立资源上限约束。AST 画像在导入 contractapi 时统计同名 Get/Set/Delete 方法为 Object 调用，因此可能包含无关方法；函数值间接调用仍可能漏计。画像保持 schema v1，Gas 语义版本升级为 go-gas-v3-call。静态值仍是启发式估算，硬限制由运行时与宿主校验执行。详见 [Object 与执行事务](object_runtime.md)。
+Get / Set / Delete 固定为 5 / 10 / 5，字段与消息总量受独立资源上限约束。AST 画像在导入 contractapi 时统计同名 Get/Set/Delete 方法为 Object 调用，因此可能包含无关方法；函数值间接调用仍可能漏计。画像保持 schema v1，Gas 语义版本升级为 go-gas-v4-host-api。静态值仍是启发式估算，硬限制由运行时与宿主校验执行。详见 [Object 与执行事务](object_runtime.md)。
 
 ## 跨合约 Gas（C3）
 
@@ -157,4 +157,4 @@ Call 固定 10 Gas 加子树实际消耗，根计量一次。静态画像只估�
 
 ## 多对象静态画像补齐
 
-CreateObject、Owner、Transfer、Destroy 与运行时常量对齐。无循环的直接 CreateObject 函数静态值由 11 修正为 31；运行时扣费规则不变。编译流水线身份升级为 pipeline-v14-owned-gas-profile，旧缓存不会被复用。已部署画像不会原地重写，需重新编译部署才能获得新画像；部署摘要和地址可能随画像变化。
+CreateObject、Owner、Transfer、Destroy 与运行时常量对齐。无循环的直接 CreateObject 函数静态值由 11 修正为 31；运行时扣费规则不变。编译流水线身份升级为 pipeline-v16-host-api，旧缓存不会被复用。已部署画像不会原地重写，需重新编译部署才能获得新画像；部署摘要和地址可能随画像变化。

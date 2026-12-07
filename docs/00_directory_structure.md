@@ -6,9 +6,12 @@ plugins/        实现、配置、注册、测试及明确共享工具
 assembly/       配置图、Options、Runtime 与生命周期
 vm.go           显式配置的 Open 入口
 contractapi/    合约侧 SDK
+plugins/contractruntime/ 编译器拥有的运行时、控制器及 SDK 源模板
 abi/            ABI 数据格式与解析
 presets/        显式装配图
 examples/       使用示例
+  contracts/    六类合约场景的统一命令入口
+  contractdemo/ 示例宿主、行为测试与 contracts/*/contract.go 独立合约源码
 architecture/   依赖方向测试
 ```
 

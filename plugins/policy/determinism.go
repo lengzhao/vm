@@ -13,7 +13,7 @@ import (
 
 // DeterministicPolicyVersion identifies the restricted source-language policy.
 // Changing acceptance or execution semantics requires a new version.
-const DeterministicPolicyVersion = "go-deterministic-v3-call"
+const DeterministicPolicyVersion = "go-deterministic-v4-host-api"
 
 func reviewDeterministic(source string, reviewer cappolicy.SecurityReviewer) error {
 	if strconv.IntSize != 64 {

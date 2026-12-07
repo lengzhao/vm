@@ -8,7 +8,7 @@
 
 ## 从最小合约到状态合约
 
-1. 运行 `go run ./examples/basic` 验证本地工具链。
+1. 运行 `go run ./examples/basic` 验证本地工具链。独立合约源码、六个业务场景及 Process/WASI 运行方式见 [合约示例](../examples/README.md)。
 2. 使用 [默认配置](../presets/default.yaml) 接入开发环境；它使用内存状态与 ProcessRunner。
 3. 运行完整示例：
 
