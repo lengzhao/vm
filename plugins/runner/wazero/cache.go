@@ -11,18 +11,21 @@ import (
 )
 
 type compiledCode struct {
-	digest string
-	cache  wazero.CompilationCache
-	gate   chan struct{}
-	refs   int
+	digest   string
+	cache    wazero.CompilationCache
+	gate     chan struct{}
+	refs     int
+	resident bool
 }
 
-// Keep one resident artifact. Retired generations live only as long as their
-// in-flight guests; they are never closed while executable code is in use.
+const residentArtifacts = 4
+
+// Retain a small working set in LRU order. Evicted code stays indexed while in
+// use, so reacquiring it cannot create duplicate compilation caches.
 type compilationCaches struct {
 	mu       sync.Mutex
-	current  *compiledCode
-	entries  map[*compiledCode]struct{}
+	resident []*compiledCode
+	entries  map[string]*compiledCode
 	changed  chan struct{}
 	stopping bool
 	closeErr error
@@ -38,29 +41,45 @@ func (r *Runner) acquireCache(ctx context.Context, digest string) (*compiledCode
 	if c.stopping {
 		return nil, nil, failure("WASI runner stopped", nil)
 	}
-	if c.current == nil || c.current.digest != digest {
-		if old := c.current; old != nil && old.refs == 0 {
+	entry := c.entries[digest]
+	if entry != nil && entry.resident {
+		for i, cached := range c.resident {
+			if cached == entry {
+				c.resident = append(c.resident[:i], c.resident[i+1:]...)
+				break
+			}
+		}
+	} else if len(c.resident) == residentArtifacts {
+		old := c.resident[0]
+		copy(c.resident, c.resident[1:])
+		c.resident[len(c.resident)-1] = nil
+		c.resident = c.resident[:len(c.resident)-1]
+		old.resident = false
+		if old.refs == 0 {
 			if err := c.close(old); err != nil {
 				return nil, nil, failure("close WASI compilation cache", err)
 			}
 		}
-		c.current = &compiledCode{digest: digest, cache: wazero.NewCompilationCache(), gate: make(chan struct{}, 1)}
-		if c.entries == nil {
-			c.entries = make(map[*compiledCode]struct{})
-		}
-		c.entries[c.current] = struct{}{}
 	}
+	if entry == nil {
+		entry = &compiledCode{digest: digest, cache: wazero.NewCompilationCache(), gate: make(chan struct{}, 1)}
+		if c.entries == nil {
+			c.entries = make(map[string]*compiledCode)
+		}
+		c.entries[digest] = entry
+	}
+	entry.resident = true
+	c.resident = append(c.resident, entry)
 	if c.changed == nil {
 		c.changed = make(chan struct{})
 	}
-	entry := c.current
 	entry.refs++
 	return entry, func() error {
 		c.mu.Lock()
 		defer c.mu.Unlock()
 		entry.refs--
 		var err error
-		if entry.refs == 0 && (c.stopping || c.current != entry) {
+		if entry.refs == 0 && (c.stopping || !entry.resident) {
 			err = c.close(entry)
 		}
 		close(c.changed)
@@ -73,10 +92,7 @@ func (r *Runner) acquireCache(ctx context.Context, digest string) (*compiledCode
 func (c *compilationCaches) close(entry *compiledCode) error {
 	err := entry.cache.Close(context.Background())
 	c.closeErr = errors.Join(c.closeErr, err)
-	delete(c.entries, entry)
-	if c.current == entry {
-		c.current = nil
-	}
+	delete(c.entries, entry.digest)
 	return err
 }
 
@@ -91,7 +107,9 @@ func (r *Runner) Stop(ctx context.Context) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.stopping = true
-	for entry := range c.entries {
+	c.resident = nil
+	for _, entry := range c.entries {
+		entry.resident = false
 		if entry.refs == 0 {
 			c.close(entry)
 		}

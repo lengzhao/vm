@@ -3,6 +3,7 @@ package wasm
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -15,6 +16,101 @@ import (
 	"github.com/lengzhao/vm/plugins/artifact"
 	"github.com/lengzhao/vm/plugins/artifact/artifacttest"
 )
+
+// Alternating contracts must reuse their compiled code, including an evicted
+// generation that is still executing. Losing either property causes repeated JIT.
+func TestCacheReusesAlternatingArtifacts(t *testing.T) {
+	r, _ := New(Options{})
+	ctx := context.Background()
+	t.Cleanup(func() { _ = r.Stop(ctx) })
+	first, release, err := r.acquireCache(ctx, "first")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := release(); err != nil {
+		t.Fatal(err)
+	}
+	_, releaseOther, err := r.acquireCache(ctx, "second")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := releaseOther(); err != nil {
+		t.Fatal(err)
+	}
+	again, releaseAgain, err := r.acquireCache(ctx, "first")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer releaseAgain()
+	if again != first {
+		t.Fatal("alternating artifacts discarded reusable compiled code")
+	}
+}
+
+func TestCacheReusesEvictedActiveArtifact(t *testing.T) {
+	r, _ := New(Options{})
+	ctx := context.Background()
+	t.Cleanup(func() { _ = r.Stop(ctx) })
+	first, release, err := r.acquireCache(ctx, "first")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	for i := range 8 {
+		_, release, err := r.acquireCache(ctx, fmt.Sprint(i))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := release(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	again, releaseAgain, err := r.acquireCache(ctx, "first")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer releaseAgain()
+	if again != first {
+		t.Fatal("in-flight artifact was compiled into a second cache")
+	}
+}
+
+func TestCacheEvictionBoundsIdleCodeAndKeepsRecentlyUsed(t *testing.T) {
+	r, _ := New(Options{})
+	ctx := context.Background()
+	t.Cleanup(func() { _ = r.Stop(ctx) })
+	acquireAndRelease := func(digest string) *compiledCode {
+		t.Helper()
+		code, release, err := r.acquireCache(ctx, digest)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := release(); err != nil {
+			t.Fatal(err)
+		}
+		return code
+	}
+	first := acquireAndRelease("first")
+	second := acquireAndRelease("second")
+	acquireAndRelease("third")
+	acquireAndRelease("fourth")
+	if acquireAndRelease("first") != first {
+		t.Fatal("working set lost compiled code")
+	}
+	acquireAndRelease("fifth")
+	if acquireAndRelease("first") != first {
+		t.Fatal("recently used artifact was evicted")
+	}
+	if acquireAndRelease("second") == second {
+		t.Fatal("least recently used idle cache was not released")
+	}
+	for i := range 100 {
+		acquireAndRelease(fmt.Sprint(i))
+		if len(r.code.entries) > 4 {
+			t.Fatal("idle compiled code grows without bound")
+		}
+	}
+}
 
 func TestCanceledCacheAcquisitionClassification(t *testing.T) {
 	r, _ := New(Options{})
@@ -63,6 +159,16 @@ func TestCacheRetirementAndRetryableStop(t *testing.T) {
 	if err := releaseOther(); err != nil {
 		t.Fatal(err)
 	}
+	// Force retirement while both leases on the first artifact remain active.
+	for i := range 8 {
+		_, release, err := r.acquireCache(context.Background(), fmt.Sprint(i))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := release(); err != nil {
+			t.Fatal(err)
+		}
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Millisecond)
 	defer cancel()
 	if err := r.Stop(ctx); !errors.Is(err, context.DeadlineExceeded) {
@@ -110,7 +216,10 @@ func TestConcurrentGuestsAndStop(t *testing.T) {
 	defer stopStartup()
 	for {
 		r.code.mu.Lock()
-		ready := r.code.current != nil && r.code.current.refs == 2
+		ready := false
+		for _, entry := range r.code.entries {
+			ready = ready || entry.refs == 2
+		}
 		r.code.mu.Unlock()
 		if ready {
 			break

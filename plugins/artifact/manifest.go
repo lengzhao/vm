@@ -41,25 +41,11 @@ func FileDigest(ctx context.Context, path string) (string, error) {
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
-	info, err := os.Lstat(path)
-	if err != nil {
-		return "", err
-	}
-	if !info.Mode().IsRegular() || info.Mode()&0111 == 0 {
-		return "", fmt.Errorf("artifact must be a regular executable")
-	}
-	f, err := os.Open(path)
+	f, err := openExecutable(path)
 	if err != nil {
 		return "", err
 	}
 	defer f.Close()
-	opened, err := f.Stat()
-	if err != nil {
-		return "", err
-	}
-	if !opened.Mode().IsRegular() || !os.SameFile(info, opened) {
-		return "", fmt.Errorf("executable changed while opening")
-	}
 	h := sha256.New()
 	buffer := make([]byte, 64*1024)
 	for {
@@ -81,6 +67,30 @@ func FileDigest(ctx context.Context, path string) (string, error) {
 		return "", err
 	}
 	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+func openExecutable(path string) (*os.File, error) {
+	info, err := os.Lstat(path)
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() || info.Mode()&0111 == 0 {
+		return nil, fmt.Errorf("artifact must be a regular executable")
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	opened, err := f.Stat()
+	if err != nil {
+		f.Close()
+		return nil, err
+	}
+	if !opened.Mode().IsRegular() || opened.Mode()&0111 == 0 || !os.SameFile(info, opened) {
+		f.Close()
+		return nil, fmt.Errorf("executable changed while opening")
+	}
+	return f, nil
 }
 
 func metadataDigest(a *capartifact.Artifact) (string, error) {
@@ -137,6 +147,20 @@ func unsupported(message string) error {
 // Validate checks the representation and content, leaving accepted source
 // policies and supported execution semantics to the runtime's validator.
 func Validate(ctx context.Context, a *capartifact.Artifact) error {
+	if err := validateMetadata(ctx, a); err != nil {
+		return err
+	}
+	binary, err := FileDigest(ctx, a.ExecutablePath)
+	if err != nil {
+		return integrity("read artifact executable", err)
+	}
+	if binary != a.Manifest.BinarySHA256 {
+		return integrity("artifact binary digest mismatch", nil)
+	}
+	return ctx.Err()
+}
+
+func validateMetadata(ctx context.Context, a *capartifact.Artifact) error {
 	if ctx == nil {
 		return integrity("artifact context required", nil)
 	}
@@ -190,13 +214,6 @@ func Validate(ctx context.Context, a *capartifact.Artifact) error {
 	}
 	if abiDigest != m.ABISHA256 || profile != m.GasProfileSHA256 || metadata != m.MetadataSHA256 {
 		return integrity("artifact metadata digest mismatch", nil)
-	}
-	binary, err := FileDigest(ctx, a.ExecutablePath)
-	if err != nil {
-		return integrity("read artifact executable", err)
-	}
-	if binary != m.BinarySHA256 {
-		return integrity("artifact binary digest mismatch", nil)
 	}
 	return ctx.Err()
 }
