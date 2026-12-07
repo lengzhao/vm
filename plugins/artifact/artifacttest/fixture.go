@@ -26,7 +26,7 @@ func Seal(t testing.TB, c *capartifact.Artifact) *capartifact.Artifact {
 		c.ABI = &abi.ABI{Version: abi.SchemaVersion}
 	}
 	if c.SourcePolicy == "" {
-		c.SourcePolicy = "go-development-v3-call"
+		c.SourcePolicy = "go-development-v4-host-api"
 	}
 	digest := artifact.Digest([]byte("test fixture"))
 	build := capartifact.ArtifactBuild{CompilerVersion: "test-producer-v1", Toolchain: capartifact.ArtifactToolchain{BuilderID: "fixture-v1", Version: runtime.Version(), BinarySHA256: digest, GOOS: runtime.GOOS, GOARCH: runtime.GOARCH}, RuntimeVersion: capartifact.ArtifactRuntimeVersion, GasVersion: capartifact.ArtifactGasVersion, RuntimeSHA256: artifact.RuntimeDigest(), SourceSHA256: digest, InjectedSHA256: digest, EntrySHA256: digest}

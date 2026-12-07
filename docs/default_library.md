@@ -1,6 +1,6 @@
 # 合约侧 API 参考
 
-合约导入 `github.com/lengzhao/vm/contractapi`；宿主导入 `core` / `assembly`。两者不能混用，合约不得导入宿主根包。
+合约导入 `github.com/lengzhao/vm/contractapi`；宿主使用 `vm.Open` / `assembly`。两者不能混用，合约不得导入宿主根包。
 
 ## 已实现 API
 
@@ -14,9 +14,11 @@
 
 详见 [默认对象](object_runtime.md)、[多对象](objects.md)、[跨合约](cross_contract.md)、[调用协议](call_protocol.md)、[开发者指南](developer_guide.md)。
 
-## 运行时保留 API
+## 运行时边界
 
-InitGas、ResetGas、ConsumeGas、GasUsed、Reset、DrainEvents 等由编译入口管理；合约源码不能直接引用。`init`、`recover` 和 `__vm` 标识受强制完整性检查约束。
+contractapi 不再导出 InitGas、ResetGas、ConsumeGas、GasUsed、Reset、DrainEvents、InitObjectIO、协议类型或源码包。编译生成入口直接调用 plugins/contractruntime 的初始化、计费、事件收集与错误分类函数；SDK 只筛选封装业务方法，不提供控制操作。
+
+合约只能导入 VM 的 contractapi 包，不能导入运行时、cap 或宿主实现。所有默认源码策略均强制检查：禁止运行时导入、编译指令、unsafe、init、recover 和 __vm 标识，关闭可选安全检查或自定义 SecurityReviewer 不能跳过该边界。自定义 Frontend/SourcePolicy/Builder 仍属于可信扩展，不是面对恶意插件的隔离机制。详见 [SDK 与运行时边界](contract_runtime_boundary.md)。
 
 ## 未提供的能力
 

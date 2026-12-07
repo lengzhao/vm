@@ -4,13 +4,12 @@ import (
 	"context"
 
 	capprotocol "github.com/lengzhao/vm/cap/protocol"
-	"github.com/lengzhao/vm/contractapi"
 )
 
 const (
-	MaxObjectKeyBytes                         = contractapi.MaxObjectKeyBytes
-	MaxObjectValueBytes                       = contractapi.MaxObjectValueBytes
-	MaxObjectCalls                            = contractapi.MaxObjectCalls
+	MaxObjectKeyBytes                         = capprotocol.MaxObjectKeyBytes
+	MaxObjectValueBytes                       = capprotocol.MaxObjectValueBytes
+	MaxObjectCalls                            = capprotocol.MaxObjectCalls
 	CodeStateFailure    capprotocol.ErrorCode = "STATE_FAILURE"
 	CodeStateConflict   capprotocol.ErrorCode = "STATE_CONFLICT"
 )

@@ -1,4 +1,4 @@
-package contractapi
+package contractruntime
 
 import (
 	"os"
@@ -6,8 +6,8 @@ import (
 )
 
 func TestContextAndLog(t *testing.T) {
-	Reset()
-	ResetGas()
+	resetEvents()
+	initGas(0)
 	t.Setenv("VM_BLOCK_HEIGHT", "42")
 	t.Setenv("VM_BLOCK_TIME", "1700000000")
 	t.Setenv("VM_SENDER", "alice")
@@ -24,14 +24,14 @@ func TestContextAndLog(t *testing.T) {
 	}
 
 	Log("Transfer", "from", "a", "to", "b", "amount", 10)
-	ev := DrainEvents()
+	ev := drainEvents()
 	if len(ev) != 1 || ev[0].Name != "Transfer" {
 		t.Fatalf("unexpected events: %+v", ev)
 	}
 	if ev[0].Fields["amount"] != 10 {
 		t.Fatalf("amount=%v", ev[0].Fields["amount"])
 	}
-	if len(DrainEvents()) != 0 {
+	if len(drainEvents()) != 0 {
 		t.Fatal("expected empty after drain")
 	}
 

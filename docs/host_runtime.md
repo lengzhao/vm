@@ -48,8 +48,6 @@ type Executor interface {
     Execute(context.Context, ExecutionRequest) (*ExecuteResult, error)
 }
 // ExecutionRequest 包含 Address / Function / Args / CallContext。
-// 根包兼容门面仍保留：
-func (vm *VMEngine) ExecuteWithContext(address, function string, callCtx *CallContext, args ...any) (*ExecuteResult, error)
 ```
 
 ### 合约侧（`github.com/lengzhao/vm/contractapi`）
@@ -63,12 +61,6 @@ Log(eventName string, keyValues ...any)
 DefaultObject() Object // Get / Set / Delete，见 object_runtime.md
 Call(address, function string, args ...any) ([]byte, error)
 
-// 以下 Gas 符号仅供生成的运行时入口使用，合约源码不可引用。
-// 合约只能使用上述业务 API（默认库内部按表扣费）。
-InitGas(limit uint64)
-ConsumeGas(amount uint64)
-GasUsed() uint64
-ResetGas()
 ```
 
 | 接口 | Gas | 状态 |
@@ -124,3 +116,5 @@ ResetGas()
 Engine 在调用 Runner 前把 Host 解析为独立的值快照，不将可变 Host 或调用方字段指针交给 Runner。调用方仍需避免在读取期间并发修改 Host 本身。
 配置的最大 Gas 是硬上限，单次调用只能进一步收紧。并发请求使用各自的 ExecuteResult，无最近结果查询接口。
 事件字段中的通用 JSON 数值解码为 json.Number，以保留大整数。
+
+运行时初始化、Gas 和事件收集由 plugins/contractruntime 管理，不属于合约公共 API，见 [运行时边界](contract_runtime_boundary.md)。

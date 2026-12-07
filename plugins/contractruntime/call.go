@@ -1,29 +1,12 @@
-package contractapi
+package contractruntime
 
 import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"github.com/lengzhao/vm/cap/protocol"
 	"io"
 )
-
-const MaxCrossResultBytes = 64 << 10
-
-type CrossCallRequest struct {
-	Version  int     `json:"version"`
-	Type     string  `json:"type"`
-	Address  string  `json:"address"`
-	Function string  `json:"function"`
-	Args     []any   `json:"args"`
-	Gas      *uint64 `json:"gas"`
-	Events   []Event `json:"events,omitempty"`
-}
-type CrossCallResponse struct {
-	Version int     `json:"version"`
-	OK      *bool   `json:"ok"`
-	Result  []byte  `json:"result"`
-	Gas     *uint64 `json:"gas"`
-}
 
 // Call invokes a different, inactive contract within the shared temporary store.
 // The returned bytes encode the child's JSON result, not a Go typed value.
@@ -38,19 +21,19 @@ func Call(address, function string, args ...any) (data []byte, err error) {
 	if objectIO.callFailure != nil {
 		return nil, objectIO.callFailure
 	}
-	ConsumeGas(GasCrossCall)
+	consumeGas(protocol.GasCrossCall)
 	if objectIO.reader == nil || objectIO.writer == nil {
 		return nil, fmt.Errorf("call host unavailable")
 	}
 	objectIO.calls++
-	if objectIO.calls > MaxObjectCalls {
+	if objectIO.calls > protocol.MaxObjectCalls {
 		return nil, fmt.Errorf("host call limit exceeded")
 	}
 	if args == nil {
 		args = []any{}
 	}
-	gas := GasUsed()
-	payload, err := json.Marshal(CrossCallRequest{Version: ProtocolVersion, Type: "call", Address: address, Function: function, Args: args, Gas: &gas, Events: DrainEvents()})
+	gas := usedGas()
+	payload, err := json.Marshal(protocol.CrossCallRequest{Version: protocol.ProtocolVersion, Type: "call", Address: address, Function: function, Args: args, Gas: &gas, Events: drainEvents()})
 	if err != nil {
 		return nil, err
 	}
@@ -64,7 +47,7 @@ func Call(address, function string, args ...any) (data []byte, err error) {
 	if err != nil {
 		return nil, err
 	}
-	var response CrossCallResponse
+	var response protocol.CrossCallResponse
 	decoder := json.NewDecoder(bytes.NewReader(line))
 	decoder.DisallowUnknownFields()
 	if err = decoder.Decode(&response); err != nil {
@@ -74,13 +57,13 @@ func Call(address, function string, args ...any) (data []byte, err error) {
 	if decoder.Decode(&extra) != io.EOF {
 		return nil, fmt.Errorf("multiple call replies")
 	}
-	if response.Version != ProtocolVersion || response.OK == nil || !*response.OK || response.Gas == nil || len(response.Result) > MaxCrossResultBytes || !json.Valid(response.Result) {
+	if response.Version != protocol.ProtocolVersion || response.OK == nil || !*response.OK || response.Gas == nil || len(response.Result) > protocol.MaxCrossResultBytes || !json.Valid(response.Result) {
 		return nil, fmt.Errorf("invalid cross-call reply")
 	}
-	ConsumeGas(*response.Gas)
+	consumeGas(*response.Gas)
 	return response.Result, nil
 }
 
-// CallFailure is reserved for entry code so an ignored local transport/encoding
+// callFailure is reserved for entry code so an ignored local transport/encoding
 // failure cannot turn into a successful transaction.
-func CallFailure() error { objectIO.Lock(); defer objectIO.Unlock(); return objectIO.callFailure }
+func callFailure() error { objectIO.Lock(); defer objectIO.Unlock(); return objectIO.callFailure }

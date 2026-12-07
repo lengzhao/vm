@@ -24,20 +24,23 @@ func (p *Source) ID() string {
 	return developmentSourcePolicy
 }
 func (p *Source) Review(source string) error {
+	file, err := parser.ParseFile(token.NewFileSet(), "", source, parser.AllErrors|parser.ParseComments)
+	if err != nil {
+		return err
+	}
+	if err := security.ReviewRuntimeBoundary(file); err != nil {
+		return err
+	}
 	if p.Deterministic {
 		return reviewDeterministic(source, p.Reviewer)
 	}
 	if p.EnableSecurity {
 		return p.Reviewer.Review(source)
 	}
-	file, err := parser.ParseFile(token.NewFileSet(), "", source, parser.AllErrors)
-	if err != nil {
-		return err
-	}
-	return security.ReviewRuntimeBoundary(file)
+	return nil
 }
 
-const developmentSourcePolicy = "go-development-v3-call"
+const developmentSourcePolicy = "go-development-v4-host-api"
 
 type Options struct {
 	EnableSecurity bool

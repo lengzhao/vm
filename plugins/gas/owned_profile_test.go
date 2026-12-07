@@ -3,7 +3,7 @@ package gas
 import (
 	"testing"
 
-	"github.com/lengzhao/vm/contractapi"
+	"github.com/lengzhao/vm/cap/protocol"
 )
 
 func TestOwnedObjectStaticCosts(t *testing.T) {
@@ -11,10 +11,10 @@ func TestOwnedObjectStaticCosts(t *testing.T) {
 		name, body, api string
 		cost            uint64
 	}{
-		{"create", `_,e:=api.CreateObject(id);return e`, "CreateObject", contractapi.GasObjectCreate},
-		{"owner", `_,e:=api.OpenObject(id).Owner();return e`, "Object.Owner", contractapi.GasObjectGet},
-		{"transfer", `return api.OpenObject(id).Transfer("bob")`, "Object.Transfer", contractapi.GasObjectTransfer},
-		{"destroy", `return api.OpenObject(id).Destroy()`, "Object.Destroy", contractapi.GasObjectDestroy},
+		{"create", `_,e:=api.CreateObject(id);return e`, "CreateObject", protocol.GasObjectCreate},
+		{"owner", `_,e:=api.OpenObject(id).Owner();return e`, "Object.Owner", protocol.GasObjectGet},
+		{"transfer", `return api.OpenObject(id).Transfer("bob")`, "Object.Transfer", protocol.GasObjectTransfer},
+		{"destroy", `return api.OpenObject(id).Destroy()`, "Object.Destroy", protocol.GasObjectDestroy},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			p, e := BuildGasProfile(`package main; import api "github.com/lengzhao/vm/contractapi"; func Run(id string) error {` + tc.body + `}`)

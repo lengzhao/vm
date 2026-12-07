@@ -7,9 +7,9 @@ import (
 // These versions describe runtime semantics, independently of source policy IDs.
 const ArtifactManifestVersion = 1
 
-const ArtifactRuntimeVersion = "contractapi-v3-call"
+const ArtifactRuntimeVersion = "contract-runtime-v4-host-api"
 
-const ArtifactGasVersion = "go-gas-v3-call"
+const ArtifactGasVersion = "go-gas-v4-host-api"
 
 const CodeArtifactIntegrity capprotocol.ErrorCode = "ARTIFACT_INTEGRITY"
 

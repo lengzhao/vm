@@ -58,7 +58,7 @@ func NewReviewer() *Reviewer {
 // Review 对合约源代码进行安全审查
 func (s *Reviewer) Review(sourceCode string) error {
 	fset := token.NewFileSet()
-	file, err := parser.ParseFile(fset, "", sourceCode, parser.AllErrors)
+	file, err := parser.ParseFile(fset, "", sourceCode, parser.AllErrors|parser.ParseComments)
 	if err != nil {
 		return err
 	}
@@ -200,13 +200,26 @@ func (s *Reviewer) IsImportAllowed(importPath string) bool {
 // ReviewRuntimeBoundary keeps compiler-owned controls inaccessible to contract source.
 // It also runs when optional language security checks are disabled.
 func ReviewRuntimeBoundary(file *ast.File) error {
+	for _, group := range file.Comments {
+		for _, comment := range group.List {
+			if strings.HasPrefix(comment.Text, "//go:") {
+				return fmt.Errorf("contract compiler directives are not allowed")
+			}
+		}
+	}
 	aliases := map[string]bool{}
 	for _, imp := range file.Imports {
 		path, err := strconv.Unquote(imp.Path.Value)
 		if err != nil {
 			return err
 		}
+		if path == "unsafe" {
+			return fmt.Errorf("unsafe can bypass the runtime boundary")
+		}
 		if path != "github.com/lengzhao/vm/contractapi" {
+			if path == "github.com/lengzhao/vm" || strings.HasPrefix(path, "github.com/lengzhao/vm/") {
+				return fmt.Errorf("contract may only import the public contractapi SDK, not %q", path)
+			}
 			continue
 		}
 		name := "contractapi"

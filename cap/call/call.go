@@ -6,14 +6,13 @@ import (
 	caphost "github.com/lengzhao/vm/cap/host"
 	capprotocol "github.com/lengzhao/vm/cap/protocol"
 	caprunner "github.com/lengzhao/vm/cap/runner"
-	"github.com/lengzhao/vm/contractapi"
 )
 
 const (
 	DefaultMaxCallDepth                       = 8
 	MaxCallDepth                              = 32
 	MaxCrossCalls                             = 1024
-	MaxCrossResultBytes                       = contractapi.MaxCrossResultBytes
+	MaxCrossResultBytes                       = capprotocol.MaxCrossResultBytes
 	MaxCallEventBytes                         = 1 << 20
 	CodeCallFailure     capprotocol.ErrorCode = "CALL_FAILURE"
 	CodeCallDepth       capprotocol.ErrorCode = "CALL_DEPTH_EXCEEDED"

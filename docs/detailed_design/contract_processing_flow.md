@@ -42,7 +42,7 @@ flowchart TD
 
 ### 3.4 入口生成
 编译器生成独立 `entry.go`：
-- `contractapi.InitGas` + 入口基础 Gas(10)
+- `contractruntime.Begin` + 入口基础 Gas(10)
 - 解析 stdin JSON 请求
 - 按函数名分发调用
 - 输出 JSON 结果和 `gas`（`GasUsed()`）

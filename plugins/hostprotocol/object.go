@@ -11,7 +11,6 @@ import (
 	caphost "github.com/lengzhao/vm/cap/host"
 	capobjects "github.com/lengzhao/vm/cap/objects"
 	capprotocol "github.com/lengzhao/vm/cap/protocol"
-	"github.com/lengzhao/vm/contractapi"
 )
 
 type objectOutput struct {
@@ -76,7 +75,7 @@ func (o *objectOutput) handle(line []byte) error {
 		o.cancel()
 		return err
 	}
-	var req contractapi.ObjectRequest
+	var req capprotocol.ObjectRequest
 	dec := json.NewDecoder(bytes.NewReader(line))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&req); err != nil {
@@ -89,17 +88,17 @@ func (o *objectOutput) handle(line []byte) error {
 	var cost uint64
 	switch req.Op {
 	case "create":
-		cost = contractapi.GasObjectCreate
+		cost = capprotocol.GasObjectCreate
 	case "transfer":
-		cost = contractapi.GasObjectTransfer
+		cost = capprotocol.GasObjectTransfer
 	case "destroy":
-		cost = contractapi.GasObjectDestroy
+		cost = capprotocol.GasObjectDestroy
 	case "owner", "get":
-		cost = contractapi.GasObjectGet
+		cost = capprotocol.GasObjectGet
 	case "set":
-		cost = contractapi.GasObjectSet
+		cost = capprotocol.GasObjectSet
 	case "delete":
-		cost = contractapi.GasObjectDelete
+		cost = capprotocol.GasObjectDelete
 	default:
 		return reject(capprotocol.CodeInvalidResponse, fmt.Errorf("unknown object operation"))
 	}
@@ -161,7 +160,7 @@ func (o *objectOutput) handle(line []byte) error {
 		return err
 	}
 	ok := true
-	payload, err := json.Marshal(contractapi.ObjectResponse{Owner: string(owner), Version: capprotocol.ProtocolVersion, OK: &ok, Exists: &exists, Value: value})
+	payload, err := json.Marshal(capprotocol.ObjectResponse{Owner: string(owner), Version: capprotocol.ProtocolVersion, OK: &ok, Exists: &exists, Value: value})
 	if err != nil {
 		return reject(caphost.CodeStateFailure, err)
 	}
@@ -176,7 +175,7 @@ func (o *objectOutput) sendReply(payload []byte) error {
 	}
 	payload = append(payload, '\n')
 	o.replyBytes += len(payload)
-	if o.replyBytes > contractapi.MaxObjectReplyBytes {
+	if o.replyBytes > capprotocol.MaxObjectReplyBytes {
 		return reject(capprotocol.CodeOutputLimit, fmt.Errorf("object replies exceed 1 MiB"))
 	}
 	if _, err := o.reply.Write(payload); err != nil {

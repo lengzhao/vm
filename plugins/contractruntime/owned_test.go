@@ -1,17 +1,18 @@
-package contractapi
+package contractruntime
 
 import (
 	"bytes"
 	"encoding/json"
+	"github.com/lengzhao/vm/cap/protocol"
 	"strings"
 	"testing"
 )
 
 func TestOwnedObjectWireAndGas(t *testing.T) {
-	InitGas(0)
+	initGas(0)
 	var wire bytes.Buffer
 	replies := strings.Repeat("{\"version\":3,\"ok\":true,\"exists\":false,\"value\":null,\"owner\":\"alice\"}\n", 5)
-	InitObjectIO(strings.NewReader(replies), &wire)
+	initObjectIO(strings.NewReader(replies), &wire)
 	o, e := CreateObject("x")
 	if e != nil {
 		t.Fatal(e)
@@ -30,20 +31,20 @@ func TestOwnedObjectWireAndGas(t *testing.T) {
 	}
 	dec := json.NewDecoder(&wire)
 	for _, op := range []string{"create", "set", "owner", "transfer", "destroy"} {
-		var r ObjectRequest
+		var r protocol.ObjectRequest
 		if e = dec.Decode(&r); e != nil || r.Op != op || r.ID != "x" {
 			t.Fatal(r, e)
 		}
 	}
-	if GasUsed() != GasObjectCreate+GasObjectSet+GasObjectGet+GasObjectTransfer+GasObjectDestroy {
-		t.Fatal(GasUsed())
+	if usedGas() != protocol.GasObjectCreate+protocol.GasObjectSet+protocol.GasObjectGet+protocol.GasObjectTransfer+protocol.GasObjectDestroy {
+		t.Fatal(usedGas())
 	}
 }
 
 func TestOwnedIDEncodingAndDefaultSeparation(t *testing.T) {
-	InitGas(0)
+	initGas(0)
 	var wire bytes.Buffer
-	InitObjectIO(strings.NewReader(`{"version":3,"ok":true,"exists":false,"value":null,"owner":"alice"}`+"\n"), &wire)
+	initObjectIO(strings.NewReader(`{"version":3,"ok":true,"exists":false,"value":null,"owner":"alice"}`+"\n"), &wire)
 	if _, _, e := OpenObject("").Get("k"); e == nil || wire.Len() != 0 {
 		t.Fatal("empty ID reached default object", e)
 	}
