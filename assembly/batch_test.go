@@ -3,6 +3,7 @@ package assembly_test
 import (
 	"context"
 	"errors"
+	binary "github.com/lengzhao/binary"
 	"os"
 	"reflect"
 	"strconv"
@@ -33,15 +34,51 @@ func parallelConfig(t *testing.T, workers int) assembly.Config {
 }
 
 const batchContract = `package contract
-import ("github.com/lengzhao/vm/contractapi";"strconv";"errors")
-func Inc() (int64,error) {o:=contractapi.DefaultObject();v,_,err:=o.Get("n");if err!=nil{return 0,err};n,_:=strconv.ParseInt(string(v),10,64);n++;if err=o.Set("n",[]byte(strconv.FormatInt(n,10)));err!=nil{return 0,err};contractapi.Log("inc","n",n);return n,nil}
-func Read() string {v,_,_:=contractapi.DefaultObject().Get("n");return string(v)}
-func Need() (int64,error) {v,ok,_:=contractapi.DefaultObject().Get("n");if !ok{return 0,errors.New("missing")};n,_:=strconv.ParseInt(string(v),10,64);return n,nil}
-func Fail() error {contractapi.DefaultObject().Set("n",[]byte("bad"));contractapi.Log("bad");return errors.New("business")}
-func OOG() int {contractapi.DefaultObject().Set("n",[]byte("oog"));for i:=0;i<100;i++{};return 1}
-func Child(a string)error {_,err:=contractapi.Call(a,"Inc");return err}
-func ChildFail(a string)error {contractapi.Call(a,"Inc");return errors.New("parent failed")}
-func Clear()error{return contractapi.DefaultObject().Delete("n")}`
+
+import (
+	"errors"
+	"github.com/lengzhao/vm/contractapi"
+	"strconv"
+)
+
+func Inc() (int64, error) {
+	o := contractapi.DefaultObject()
+	v, _, err := o.Get("n")
+	if err != nil {
+		return 0, err
+	}
+	n, _ := strconv.ParseInt(string(v), 10, 64)
+	n++
+	if err = o.Set("n", []byte(strconv.FormatInt(n, 10))); err != nil {
+		return 0, err
+	}
+	contractapi.Log("inc", "n", n)
+	return n, nil
+}
+func Read() string { v, _, _ := contractapi.DefaultObject().Get("n"); return string(v) }
+func Need() (int64, error) {
+	v, ok, _ := contractapi.DefaultObject().Get("n")
+	if !ok {
+		return 0, errors.New("missing")
+	}
+	n, _ := strconv.ParseInt(string(v), 10, 64)
+	return n, nil
+}
+func Fail() error {
+	contractapi.DefaultObject().Set("n", []byte("bad"))
+	contractapi.Log("bad")
+	return errors.New("business")
+}
+func OOG() int64 {
+	contractapi.DefaultObject().Set("n", []byte("oog"))
+	for i := 0; i < 100; i++ {
+	}
+	return 1
+}
+func Child(a string) error     { _, err := contractapi.Call(a, "Inc"); return err }
+func ChildFail(a string) error { contractapi.Call(a, "Inc"); return errors.New("parent failed") }
+func Clear() error             { return contractapi.DefaultObject().Delete("n") }
+`
 
 type normalizedItem struct {
 	Result *capexecution.ExecuteResult
@@ -167,7 +204,7 @@ type snapshotOnly struct{ capstate.SnapshotStore }
 type transactionOnly struct{}
 
 func (*transactionOnly) ExecuteTransaction(context.Context, capexecution.ExecutionRequest, capstate.ReadWriter) (*capexecution.ExecuteResult, error) {
-	return &capexecution.ExecuteResult{Data: []byte(`1`)}, nil
+	return &capexecution.ExecuteResult{Data: []byte{1, 0, 0, 0, 0, 0, 0, 0}, Type: binary.Schema{Kind: "int64"}}, nil
 }
 func init() {
 	pluginkit.Register("test/snapshot-only", func(struct{}) (capstate.SnapshotStore, error) {
@@ -186,7 +223,8 @@ func TestBatchAcceptsMinimalCustomPlugins(t *testing.T) {
 		t.Fatal(err)
 	}
 	result, err := b.ExecuteBatch(context.Background(), []capexecution.ExecutionRequest{{}})
-	if err != nil || len(result) != 1 || string(result[0].Result.Data) != "1" {
+	if err != nil || len(result) != 1 || string(result[0].Result.Data) !=
+		encoded(t, int64(1)) {
 		t.Fatal(result, err)
 	}
 }

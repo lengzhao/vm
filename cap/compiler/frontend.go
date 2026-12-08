@@ -10,6 +10,7 @@ import (
 
 // Prepared binds Go contract semantics before selecting a build environment.
 type Prepared struct {
+	IntegerBits             int
 	Source, Entry, PolicyID string
 	ABI                     *abi.ABI
 	GasProfile              *gas.GasProfile

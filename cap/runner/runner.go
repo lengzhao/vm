@@ -2,6 +2,7 @@ package runner
 
 import (
 	"context"
+	binary "github.com/lengzhao/binary"
 
 	capartifact "github.com/lengzhao/vm/cap/artifact"
 	caphost "github.com/lengzhao/vm/cap/host"
@@ -16,7 +17,7 @@ type CallRequest struct {
 // CallResult 合约调用结果
 type CallResult struct {
 	Data        []byte
-	RawResult   interface{}
+	Type        binary.Schema
 	GasConsumed uint64
 	Events      []caphost.Event
 	Stdout      string

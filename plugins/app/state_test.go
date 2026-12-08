@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	binary "github.com/lengzhao/binary"
 	"strings"
 	"testing"
 
@@ -29,7 +30,7 @@ func TestExecutionStateCommitAndRollback(t *testing.T) {
 				if err := object.Set(ctx, "field", []byte("value")); err != nil {
 					t.Fatal(err)
 				}
-				result := &caprunner.CallResult{Data: []byte("1"), Events: []caphost.Event{{Name: "written"}}, GasConsumed: 20}
+				result := &caprunner.CallResult{Data: []byte{1, 0, 0, 0, 0, 0, 0, 0}, Type: binary.Schema{Kind: "int64"}, Events: []caphost.Event{{Name: "written"}}, GasConsumed: 20}
 				switch mode {
 				case "error":
 					return result, errors.New("failed")
@@ -139,7 +140,7 @@ func TestStateFailureAndGasRejectionRollback(t *testing.T) {
 				if mode == "panic" {
 					panic("custom runner panic")
 				}
-				result := &caprunner.CallResult{Data: []byte("1"), Events: []caphost.Event{{Name: "pending"}}, GasConsumed: 20}
+				result := &caprunner.CallResult{Data: []byte{1, 0, 0, 0, 0, 0, 0, 0}, Type: binary.Schema{Kind: "int64"}, Events: []caphost.Event{{Name: "pending"}}, GasConsumed: 20}
 				if mode == "rollback" {
 					return result, errors.New("runner failed")
 				}

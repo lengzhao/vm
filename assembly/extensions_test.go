@@ -10,6 +10,7 @@ import (
 	"github.com/lengzhao/pluginkit"
 	"github.com/lengzhao/pluginkit/build"
 
+	binary "github.com/lengzhao/binary"
 	"github.com/lengzhao/vm/abi"
 	"github.com/lengzhao/vm/assembly"
 	capapp "github.com/lengzhao/vm/cap/app"
@@ -86,11 +87,11 @@ func TestCompilerUsesInjectedCapabilities(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer rt.Stop(context.Background())
-			if _, err := rt.App().Compile(context.Background(), "package main\nfunc Answer() int{return 1}"); !errors.Is(err, rejected) {
+			if _, err := rt.App().Compile(context.Background(), "package main\n\nfunc Answer() int64 { return 1 }\n"); !errors.Is(err, rejected) {
 				t.Fatalf("injected %s not used: %v", tt.id, err)
 			}
 			if tt.id != "profiler" {
-				if _, err := rt.App().GenerateABI(context.Background(), "package main\nfunc Answer() int{return 1}"); !errors.Is(err, rejected) {
+				if _, err := rt.App().GenerateABI(context.Background(), "package main\n\nfunc Answer() int64 { return 1 }\n"); !errors.Is(err, rejected) {
 					t.Fatalf("GenerateABI bypassed %s: %v", tt.id, err)
 				}
 			}
@@ -99,7 +100,7 @@ func TestCompilerUsesInjectedCapabilities(t *testing.T) {
 }
 
 func TestInjectorChangesArtifactAndCache(t *testing.T) {
-	source := "package main\nfunc Answer() int {return 1}"
+	source := "package main\n\nfunc Answer() int64 { return 1 }\n"
 	cfg := assembly.DefaultConfig(assembly.Options{ContractStorageDir: t.TempDir()})
 	original, err := assembly.Build(context.Background(), cfg)
 	if err != nil {
@@ -128,20 +129,21 @@ func TestInjectorChangesArtifactAndCache(t *testing.T) {
 		t.Fatal(err)
 	}
 	data, err := modified.App().Execute(context.Background(), capexecution.ExecutionRequest{Address: address, Function: "Answer"})
-	if err != nil || string(data.Data) != "2" {
+	if err != nil || string(data.Data) !=
+		encoded(t, int64(2)) {
 		t.Fatalf("%s %v", data.Data, err)
 	}
 }
 
 func TestInjectedMetersAreIndependent(t *testing.T) {
-	cfg := assembly.DefaultConfig(assembly.Options{ContractStorageDir: t.TempDir(), EnableGasMetering: true, MaxGasLimit: 100})
+	cfg := assembly.DefaultConfig(assembly.Options{ContractStorageDir: t.TempDir(), EnableGasMetering: true, MaxGasLimit: 10000})
 	cfg.Plugins["meters"] = map[string]any{"use": "test/tracking-meters"}
 	rt, err := assembly.Build(context.Background(), cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer rt.Stop(context.Background())
-	c, err := rt.App().Compile(context.Background(), "package main\nfunc Answer() int{return 1}")
+	c, err := rt.App().Compile(context.Background(), "package main\n\nfunc Answer() int64 { return 1 }\n")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -211,7 +213,7 @@ type lifecycleRunner struct {
 }
 
 func (r *lifecycleRunner) Run(context.Context, *capartifact.Artifact, caprunner.CallRequest) (*caprunner.CallResult, error) {
-	return &caprunner.CallResult{}, nil
+	return &caprunner.CallResult{Type: binary.Schema{Kind: "unit"}}, nil
 }
 func (r *lifecycleRunner) Start(context.Context) error {
 	r.abi.events = append(r.abi.events, "runner.start")
@@ -391,14 +393,14 @@ func init() {
 	pluginkit.Register("test/ready-meters", func(testConfig) (capgas.GasMeterFactory, error) { return &readyMeters{}, nil })
 }
 func TestMeterFactoryStartsBeforeUse(t *testing.T) {
-	cfg := assembly.DefaultConfig(assembly.Options{ContractStorageDir: t.TempDir(), EnableGasMetering: true, MaxGasLimit: 100})
+	cfg := assembly.DefaultConfig(assembly.Options{ContractStorageDir: t.TempDir(), EnableGasMetering: true, MaxGasLimit: 10000})
 	cfg.Plugins["meters"] = map[string]any{"use": "test/ready-meters"}
 	rt, err := assembly.Build(context.Background(), cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer rt.Stop(context.Background())
-	c, err := rt.App().Compile(context.Background(), "package main\nfunc Answer()int{return 1}")
+	c, err := rt.App().Compile(context.Background(), "package main\n\nfunc Answer() int64 { return 1 }\n")
 	if err != nil {
 		t.Fatal(err)
 	}

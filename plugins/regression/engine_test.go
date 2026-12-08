@@ -78,17 +78,17 @@ func TestGenerateABI(t *testing.T) {
 
 	engine := testEngine(t, config)
 
-	sourceCode := `
-package main
+	sourceCode := `package main
 
-func Add(a, b int) int {
+func Add(a, b int64) int64 {
 	return a + b
 }
 
-func GetBalance() int {
+func GetBalance() int64 {
 	return 1000
 }
 `
+
 	contractABI, err := engine.GenerateABI(context.Background(), sourceCode)
 	if err != nil {
 		t.Fatalf("Expected no error, got %v", err)
@@ -179,13 +179,13 @@ func TestExecuteEndToEnd(t *testing.T) {
 
 	engine := testEngine(t, config)
 
-	sourceCode := `
-package main
+	sourceCode := `package main
 
-func Add(a, b int) int {
+func Add(a, b int64) int64 {
 	return a + b
 }
 `
+
 	compiled, err := engine.Compile(context.Background(), sourceCode)
 	if err != nil {
 		t.Fatalf("compile failed: %v", err)
@@ -198,11 +198,12 @@ func Add(a, b int) int {
 		t.Fatalf("deploy failed: %v", err)
 	}
 
-	result, err := engine.Execute(context.Background(), capexecution.ExecutionRequest{Address: address, Function: "Add", Args: []any{10, 20}})
+	result, err := engine.Execute(context.Background(), capexecution.ExecutionRequest{Address: address, Function: "Add", Args: []any{int64(10), int64(20)}})
 	if err != nil {
 		t.Fatalf("execute failed: %v", err)
 	}
-	if string(result.Data) != "30" {
+	if string(result.Data) !=
+		encoded(t, int64(30)) {
 		t.Fatalf("expected result 30, got %s", string(result.Data))
 	}
 
@@ -210,17 +211,17 @@ func Add(a, b int) int {
 		t.Fatalf("expected gas consumed >= 10, got %d", result.GasConsumed)
 	}
 
-	_, err = engine.Execute(context.Background(), capexecution.ExecutionRequest{Address: "", Function: "Add", Args: []any{1, 2}})
+	_, err = engine.Execute(context.Background(), capexecution.ExecutionRequest{Address: "", Function: "Add", Args: []any{int64(1), int64(2)}})
 	if err == nil {
 		t.Error("Expected error for empty contract address, got nil")
 	}
 
-	_, err = engine.Execute(context.Background(), capexecution.ExecutionRequest{Address: address, Function: "", Args: []any{1, 2}})
+	_, err = engine.Execute(context.Background(), capexecution.ExecutionRequest{Address: address, Function: "", Args: []any{int64(1), int64(2)}})
 	if err == nil {
 		t.Error("Expected error for empty function name, got nil")
 	}
 
-	_, err = engine.Execute(context.Background(), capexecution.ExecutionRequest{Address: "missing", Function: "Add", Args: []any{1, 2}})
+	_, err = engine.Execute(context.Background(), capexecution.ExecutionRequest{Address: "missing", Function: "Add", Args: []any{int64(1), int64(2)}})
 	if err == nil {
 		t.Error("Expected error for missing contract, got nil")
 	}
@@ -238,10 +239,9 @@ func TestContractManagement(t *testing.T) {
 
 	engine := testEngine(t, config)
 
-	sourceCode := `
-package main
+	sourceCode := `package main
 
-func Add(a, b int) int {
+func Add(a, b int64) int64 {
 	return a + b
 }
 `
@@ -287,8 +287,7 @@ func TestSecurityReview(t *testing.T) {
 
 	engine := testEngine(t, config)
 
-	validCode := `
-package main
+	validCode := `package main
 
 import "fmt"
 
@@ -296,10 +295,11 @@ func Hello() {
 	fmt.Println("Hello, World!")
 }
 
-func Add(a, b int) int {
+func Add(a, b int64) int64 {
 	return a + b
 }
 `
+
 	_, err := engine.Compile(context.Background(), validCode)
 	if err != nil {
 		t.Fatalf("Expected no error for valid code, got %v", err)
@@ -329,13 +329,13 @@ func Hello() {}
 		t.Error("Expected error for disallowed import, got nil")
 	}
 
-	withMain := `
-package main
+	withMain := `package main
 
 func main() {}
 
-func Add(a, b int) int { return a + b }
+func Add(a, b int64) int64 { return a + b }
 `
+
 	_, err = engine.Compile(context.Background(), withMain)
 	if err == nil || !strings.Contains(err.Error(), "main function") {
 		t.Fatalf("Expected main function error, got %v", err)
@@ -352,17 +352,17 @@ func TestExecuteGasLimitExceeded(t *testing.T) {
 		ContractStorageDir:   dir,
 	})
 
-	source := `
-package main
+	source := `package main
 
-func Loop() int {
+func Loop() int64 {
 	sum := 0
 	for i := 0; i < 1000; i++ {
 		sum = sum + i
 	}
-	return sum
+	return int64(sum)
 }
 `
+
 	compiled, err := engine.Compile(context.Background(), source)
 	if err != nil {
 		t.Fatalf("compile failed: %v", err)
@@ -429,13 +429,13 @@ func TestExecuteUnknownFunctionAndBadArgs(t *testing.T) {
 		ContractStorageDir:   dir,
 	})
 
-	source := `
-package main
+	source := `package main
 
-func Add(a, b int) int {
+func Add(a, b int64) int64 {
 	return a + b
 }
 `
+
 	compiled, err := engine.Compile(context.Background(), source)
 	if err != nil {
 		t.Fatalf("compile failed: %v", err)
@@ -452,7 +452,7 @@ func Add(a, b int) int {
 		t.Fatalf("expected unknown function error, got %v", err)
 	}
 
-	_, err = engine.Execute(context.Background(), capexecution.ExecutionRequest{Address: address, Function: "Add", Args: []any{"not-int", 2}})
+	_, err = engine.Execute(context.Background(), capexecution.ExecutionRequest{Address: address, Function: "Add", Args: []any{"not-int", int64(2)}})
 	if err == nil {
 		t.Fatal("expected invalid arg error")
 	}
@@ -468,11 +468,16 @@ func TestExecuteMultipleReturnValues(t *testing.T) {
 		ContractStorageDir:   dir,
 	})
 
-	source := `
-package main
+	source := `package main
 
-func GetUserDetails(id int) (string, int, bool) {
-	return "User", id * 100, true
+func GetUserDetails(id int64) GetUserDetailsResult {
+	return GetUserDetailsResult{"User", id * 100, true}
+}
+
+type GetUserDetailsResult struct {
+	Out0 string
+	Out1 int64
+	Out2 bool
 }
 `
 	compiled, err := engine.Compile(context.Background(), source)
@@ -486,11 +491,15 @@ func GetUserDetails(id int) (string, int, bool) {
 		t.Fatalf("deploy failed: %v", err)
 	}
 
-	result, err := engine.Execute(context.Background(), capexecution.ExecutionRequest{Address: address, Function: "GetUserDetails", Args: []any{7}})
+	result, err := engine.Execute(context.Background(), capexecution.ExecutionRequest{Address: address, Function: "GetUserDetails", Args: []any{int64(7)}})
 	if err != nil {
 		t.Fatalf("execute failed: %v", err)
 	}
-	if !strings.Contains(string(result.Data), "User") || !strings.Contains(string(result.Data), "700") {
+	if string(result.Data) != encoded(t, struct {
+		Out0 string
+		Out1 int64
+		Out2 bool
+	}{"User", 700, true}) {
 		t.Fatalf("unexpected result: %s", string(result.Data))
 	}
 }
@@ -505,14 +514,19 @@ func TestExecuteWithHostContext(t *testing.T) {
 		ContractStorageDir:   dir,
 	})
 
-	source := `
-package main
+	source := `package main
 
 import "github.com/lengzhao/vm/contractapi"
 
-func Info() (uint64, string, string) {
+func Info() InfoResult {
 	contractapi.Log("InfoCalled", "sender", contractapi.Sender())
-	return contractapi.BlockHeight(), contractapi.Sender(), contractapi.ContractAddress()
+	return InfoResult{contractapi.BlockHeight(), contractapi.Sender(), contractapi.ContractAddress()}
+}
+
+type InfoResult struct {
+	Out0 uint64
+	Out1 string
+	Out2 string
 }
 `
 	compiled, err := engine.Compile(context.Background(), source)
@@ -558,14 +572,19 @@ func TestEstimateGasStaticAndDryRun(t *testing.T) {
 		ContractStorageDir:   dir,
 	})
 
-	source := `
-package main
+	source := `package main
 
 import "github.com/lengzhao/vm/contractapi"
 
-func Info() (uint64, string, string) {
+func Info() InfoResult {
 	contractapi.Log("InfoCalled", "sender", contractapi.Sender())
-	return contractapi.BlockHeight(), contractapi.Sender(), contractapi.ContractAddress()
+	return InfoResult{contractapi.BlockHeight(), contractapi.Sender(), contractapi.ContractAddress()}
+}
+
+type InfoResult struct {
+	Out0 uint64
+	Out1 string
+	Out2 string
 }
 `
 	compiled, err := engine.Compile(context.Background(), source)
@@ -579,18 +598,8 @@ func Info() (uint64, string, string) {
 		t.Fatalf("deploy failed: %v", err)
 	}
 
-	static, err := engine.EstimateGas(context.Background(), address, "Info", nil)
-	if err != nil {
-		t.Fatalf("static EstimateGas: %v", err)
-	}
-	if static.Mode != "static" {
-		t.Fatalf("static Mode=%q want static", static.Mode)
-	}
-	if !static.ProfileUsed {
-		t.Fatal("static ProfileUsed want true")
-	}
-	if static.Estimated == 0 {
-		t.Fatal("static Estimated want > 0")
+	if _, err := engine.EstimateGas(context.Background(), address, "Info", nil); err == nil || !strings.Contains(err.Error(), "dry_run") {
+		t.Fatalf("dynamic codec estimated statically: %v", err)
 	}
 
 	host := &MemoryHost{
@@ -611,9 +620,6 @@ func Info() (uint64, string, string) {
 	}
 	if dry.Estimated == 0 {
 		t.Fatal("dry Estimated want > 0")
-	}
-	if static.Estimated < dry.Estimated {
-		t.Fatalf("static %d < dry %d", static.Estimated, dry.Estimated)
 	}
 
 	_, err = engine.EstimateGas(context.Background(), address, "NoSuch", nil)
@@ -641,9 +647,9 @@ func TestEstimateGasMissingProfile(t *testing.T) {
 func TestCompileUsesCache(t *testing.T) {
 	dir := t.TempDir()
 	compiler := testCompiler(dir, true)
-	source := `
-package main
-func Add(a, b int) int { return a + b }
+	source := `package main
+
+func Add(a, b int64) int64 { return a + b }
 `
 	first, err := compiler.Compile(context.Background(), source)
 	if err != nil {

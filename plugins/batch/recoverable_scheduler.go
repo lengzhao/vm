@@ -49,7 +49,7 @@ func NewRecovery(o RecoverableOptions, d RecoveryDependencies) (*Recoverable, er
 
 type frozenCall struct {
 	Address, Function string
-	Args              []any
+	Args              []capprotocol.Value
 	CallContext       *caphost.CallContext
 	Manifest          string
 }
@@ -71,13 +71,11 @@ func (b *Recoverable) freeze(ctx context.Context, request capbatch.RecoverableBa
 		if call.CallContext != nil && call.CallContext.Host != nil {
 			return nil, empty, fmt.Errorf("recoverable batches require explicit context without Host")
 		}
-		for _, arg := range call.Args {
-			switch arg.(type) {
-			case nil, bool, string, int, int8, int16, int32, int64, uint, uint8, uint16, uint32, uint64, json.Number:
-			default:
-				return nil, empty, fmt.Errorf("recoverable arguments must be ABI scalars")
-			}
+		args, err := capprotocol.EncodeValues(call.Args, nil)
+		if err != nil {
+			return nil, empty, err
 		}
+
 		manifest, ok := manifests[call.Address]
 		if !ok {
 			c, err := b.deps.Contracts.Get(ctx, call.Address)
@@ -100,19 +98,15 @@ func (b *Recoverable) freeze(ctx context.Context, request capbatch.RecoverableBa
 		if cc == nil {
 			cc = &caphost.CallContext{}
 		}
-		// JSON round-trip copies pointer fields and normalizes integer arguments without
-		// invoking arbitrary MarshalJSON implementations or retaining caller storage.
-		args := call.Args
-		if args == nil {
-			args = []any{}
-		}
+		// Persist typed binary values; JSON never converts business numbers.
+
 		views[i] = frozenCall{Address: call.Address, Function: call.Function, Args: args, CallContext: cc, Manifest: manifest}
 	}
 	data, err := json.Marshal(struct {
 		Version     int
 		ExecutionID string
 		Calls       []frozenCall
-	}{1, b.options.ExecutionID, views})
+	}{2, b.options.ExecutionID, views})
 	if err != nil {
 		return nil, empty, err
 	}
@@ -131,7 +125,11 @@ func (b *Recoverable) freeze(ctx context.Context, request capbatch.RecoverableBa
 	}
 	calls := make([]capexecution.ExecutionRequest, len(views))
 	for i, v := range decoded.Calls {
-		calls[i] = capexecution.ExecutionRequest{Address: v.Address, Function: v.Function, Args: v.Args, CallContext: v.CallContext}
+		args := make([]any, len(v.Args))
+		for j, arg := range v.Args {
+			args[j] = arg
+		}
+		calls[i] = capexecution.ExecutionRequest{Address: v.Address, Function: v.Function, Args: args, CallContext: v.CallContext}
 	}
 	digest := sha256.Sum256(data)
 	return calls, capbatch.BatchIdentity{ID: request.ID, Fingerprint: hex.EncodeToString(digest[:]), Count: len(calls)}, nil

@@ -19,10 +19,9 @@ func TestCompilerCompile(t *testing.T) {
 	dir := t.TempDir()
 	compiler := testCompiler(dir, true)
 
-	validCode := `
-package main
+	validCode := `package main
 
-func Add(a, b int) int {
+func Add(a, b int64) int64 {
 	return a + b
 }
 `
@@ -47,15 +46,15 @@ func Add(a, b int) int {
 		t.Fatalf("Expected executable to exist: %v", err)
 	}
 
-	invalidCode := `
-package main
+	invalidCode := `package main
 
 import "unsafe"
 
-func Add(a, b int) int {
+func Add(a, b int64) int64 {
 	return a + b
 }
 `
+
 	_, err = compiler.Compile(context.Background(), invalidCode)
 	if err == nil {
 		t.Error("Expected error for invalid code, got nil")
@@ -66,16 +65,15 @@ func TestCompilerCompileExportedFunctions(t *testing.T) {
 	dir := t.TempDir()
 	compiler := testCompiler(dir, true)
 
-	validCode := `
-package main
+	validCode := `package main
 
 import "fmt"
 
-func Add(a, b int) int {
+func Add(a, b int64) int64 {
 	return a + b
 }
 
-func GetBalance() int {
+func GetBalance() int64 {
 	return 1000
 }
 
@@ -106,8 +104,7 @@ func Hello() {
 func TestCompilerCompileWithMain(t *testing.T) {
 	compiler := testCompiler(t.TempDir(), true)
 
-	invalidContractCode := `
-package main
+	invalidContractCode := `package main
 
 import "fmt"
 
@@ -115,7 +112,7 @@ func main() {
 	fmt.Println("This should not be here")
 }
 
-func Add(a, b int) int {
+func Add(a, b int64) int64 {
 	return a + b
 }
 `

@@ -7,14 +7,15 @@ import (
 // These versions describe runtime semantics, independently of source policy IDs.
 const ArtifactManifestVersion = 1
 
-const ArtifactRuntimeVersion = "contract-runtime-v4-host-api"
+const ArtifactRuntimeVersion = "contract-runtime-v5-binary-codec"
 
-const ArtifactGasVersion = "go-gas-v4-host-api"
+const ArtifactGasVersion = "go-gas-v5-binary-codec"
 
 const CodeArtifactIntegrity capprotocol.ErrorCode = "ARTIFACT_INTEGRITY"
 
 // ArtifactToolchain records the actual compiler and effective build target.
 type ArtifactToolchain struct {
+	IntegerBits    int      `json:"integer_bits,omitempty"`
 	BuilderID      string   `json:"builder_id"`
 	ContainerImage string   `json:"container_image,omitempty"`
 	Version        string   `json:"version"`

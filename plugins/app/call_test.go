@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	binary "github.com/lengzhao/binary"
 	"strconv"
 	"strings"
 	"testing"
@@ -35,7 +36,7 @@ func TestCrossCallSharesTemporaryStore(t *testing.T) {
 						if err == nil {
 							t.Fatal("missing child error")
 						}
-						return &caprunner.CallResult{Data: []byte("1"), GasConsumed: 50}, nil
+						return &caprunner.CallResult{Data: []byte{1, 0, 0, 0, 0, 0, 0, 0}, Type: binary.Schema{Kind: "int64"}, GasConsumed: 50}, nil
 					}
 					if err != nil {
 						t.Fatal(err)
@@ -43,7 +44,7 @@ func TestCrossCallSharesTemporaryStore(t *testing.T) {
 					if child.GasConsumed != 15 {
 						t.Fatal(child.GasConsumed)
 					}
-					return &caprunner.CallResult{Data: []byte("1"), GasConsumed: 40, Events: []caphost.Event{{Name: "after"}}}, nil
+					return &caprunner.CallResult{Data: []byte{1, 0, 0, 0, 0, 0, 0, 0}, Type: binary.Schema{Kind: "int64"}, GasConsumed: 40, Events: []caphost.Event{{Name: "after"}}}, nil
 				}
 				if *contextValue.Sender != "root" {
 					t.Fatal("wrong direct sender")
@@ -51,7 +52,7 @@ func TestCrossCallSharesTemporaryStore(t *testing.T) {
 				if fail {
 					return nil, sentinel
 				}
-				return &caprunner.CallResult{Data: []byte("2"), GasConsumed: 15, Events: []caphost.Event{{Name: "child"}}}, nil
+				return &caprunner.CallResult{Data: []byte{2, 0, 0, 0, 0, 0, 0, 0}, Type: binary.Schema{Kind: "int64"}, GasConsumed: 15, Events: []caphost.Event{{Name: "child"}}}, nil
 			}}
 			e, err := composeTestApp(testOptions{}, testDependencies{State: store, Policy: d, ABI: d, Compiler: d, Deployer: d, Contracts: d, Runner: d, Estimator: d, Validator: d})
 			if err != nil {
@@ -99,7 +100,7 @@ func TestCallDepthReentrancyAndSharedBudget(t *testing.T) {
 				_ = o.Set(ctx, "x", []byte(address))
 				n, _ := strconv.Atoi(address)
 				if mode == "success" && n == 7 {
-					return &caprunner.CallResult{Data: []byte("1"), GasConsumed: 11}, nil
+					return &caprunner.CallResult{Data: []byte{1, 0, 0, 0, 0, 0, 0, 0}, Type: binary.Schema{Kind: "int64"}, GasConsumed: 11}, nil
 				}
 				caller, _ := capcall.ContractCallerFromContext(ctx)
 				next := strconv.Itoa(n + 1)
@@ -110,7 +111,7 @@ func TestCallDepthReentrancyAndSharedBudget(t *testing.T) {
 				if err != nil {
 					return nil, err
 				}
-				return &caprunner.CallResult{Data: []byte("1"), GasConsumed: 20 + result.GasConsumed}, nil
+				return &caprunner.CallResult{Data: []byte{1, 0, 0, 0, 0, 0, 0, 0}, Type: binary.Schema{Kind: "int64"}, GasConsumed: 20 + result.GasConsumed}, nil
 			}}
 			options := testOptions{}
 			if mode == "depth" {
@@ -153,7 +154,7 @@ func TestCrossCallLimitsAndUnderreportedGas(t *testing.T) {
 			d := &depsStub{run: func(ctx context.Context) (*caprunner.CallResult, error) {
 				cc, _ := callcontext.CallContextFrom(ctx)
 				if *cc.ContractAddress == "child" {
-					return &caprunner.CallResult{Data: []byte("1"), GasConsumed: 11}, nil
+					return &caprunner.CallResult{Data: []byte{1, 0, 0, 0, 0, 0, 0, 0}, Type: binary.Schema{Kind: "int64"}, GasConsumed: 11}, nil
 				}
 				caller, _ := capcall.ContractCallerFromContext(ctx)
 				used := uint64(10)
@@ -179,7 +180,7 @@ func TestCrossCallLimitsAndUnderreportedGas(t *testing.T) {
 				if mode == "underreported" {
 					gas = 1
 				}
-				return &caprunner.CallResult{Data: []byte("1"), GasConsumed: gas}, nil
+				return &caprunner.CallResult{Data: []byte{1, 0, 0, 0, 0, 0, 0, 0}, Type: binary.Schema{Kind: "int64"}, GasConsumed: gas}, nil
 			}}
 			e, err := composeTestApp(testOptions{}, testDependencies{State: store, Policy: d, ABI: d, Compiler: d, Deployer: d, Contracts: d, Runner: d, Estimator: d, Validator: d})
 			if err != nil {

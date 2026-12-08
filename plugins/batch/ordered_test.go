@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	binary "github.com/lengzhao/binary"
 	"strconv"
 	"sync"
 	"sync/atomic"
@@ -82,7 +83,7 @@ func TestOrderedIndependentWritesAndFailureDoNotPublish(t *testing.T) {
 	e := executorFunc(func(ctx context.Context, r capexecution.ExecutionRequest, tx capstate.ReadWriter) (*capexecution.ExecuteResult, error) {
 		calls.Add(1)
 		tx.Set(ctx, capstate.StateKey{Key: r.Function}, []byte("v"))
-		result := &capexecution.ExecuteResult{Data: []byte(`1`), Events: []caphost.Event{{Name: "ok"}}, GasConsumed: 5}
+		result := &capexecution.ExecuteResult{Data: []byte{1, 0, 0, 0, 0, 0, 0, 0}, Type: binary.Schema{Kind: "int64"}, Events: []caphost.Event{{Name: "ok"}}, GasConsumed: 5}
 		if r.Function == "fail" {
 			return result, &capprotocol.ExecutionError{Code: capprotocol.CodeContractError, Message: "failure"}
 		}
@@ -221,7 +222,7 @@ func TestOrderedInfrastructureErrorStopsAtCommittedPrefix(t *testing.T) {
 				if r.Function == "stop" {
 					return nil, failure
 				}
-				return &capexecution.ExecuteResult{Data: []byte(`1`)}, nil
+				return &capexecution.ExecuteResult{Data: []byte{1, 0, 0, 0, 0, 0, 0, 0}, Type: binary.Schema{Kind: "int64"}}, nil
 			})
 			got, err := makeBatch(t, 3, s, e).ExecuteBatch(context.Background(), []capexecution.ExecutionRequest{{Function: "first"}, {Function: "stop"}, {Function: "later"}})
 			if !errors.Is(err, failure) || len(got) != 1 {
@@ -308,11 +309,23 @@ func TestOrderedExecutorHasNoCompletionAuthority(t *testing.T) {
 		if _, ok := tx.(interface{ Rollback() error }); ok {
 			return nil, fmt.Errorf("executor received rollback authority")
 		}
-		return &capexecution.ExecuteResult{Data: []byte(`1`)}, nil
+		return &capexecution.ExecuteResult{Data: []byte{1, 0, 0, 0, 0, 0, 0, 0}, Type: binary.Schema{Kind: "int64"}}, nil
 	})
 	b := makeBatch(t, 1, state.NewMVCCStore(), e)
 	out, err := b.ExecuteBatch(context.Background(), []capexecution.ExecutionRequest{{Function: "F"}})
 	if err != nil || len(out) != 1 || out[0].Err != nil {
 		t.Fatal(out, err)
+	}
+}
+
+func TestCodecErrorsAreTransactionFailures(t *testing.T) {
+	for _, code := range []capprotocol.ErrorCode{capprotocol.CodeUnsupportedType, capprotocol.CodeInvalidEncoding, capprotocol.CodeCodecLimitExceeded} {
+		failure := &capprotocol.ExecutionError{Code: code, Message: "codec"}
+		if !transactionFailure(failure) {
+			t.Fatalf("codec %s stopped batch", code)
+		}
+		if transactionFailure(errors.Join(failure, errors.New("infrastructure failure"))) {
+			t.Fatal("joined infrastructure failure was hidden")
+		}
 	}
 }

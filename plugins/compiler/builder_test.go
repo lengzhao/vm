@@ -34,7 +34,7 @@ func TestCompilerUsesReplaceableBuilder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = c.Compile(context.Background(), "package main\nfunc Answer() int{return 1}")
+	_, err = c.Compile(context.Background(), "package main\n\nfunc Answer() int64 { return 1 }\n")
 	if !errors.Is(err, errBuilder) || !b.called {
 		t.Fatal(err, b.called)
 	}
@@ -80,7 +80,7 @@ func TestReplacementBuilderIdentityInvalidatesCache(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	source := "package main\nfunc Answer() int{return 1}"
+	source := "package main\n\nfunc Answer() int64 { return 1 }\n"
 	first, err := c.Compile(context.Background(), source)
 	if err != nil {
 		t.Fatal(err)
@@ -133,7 +133,7 @@ func TestCompilerPinsTargetIndependentlyOfBuilder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = c.Compile(context.Background(), "package main\nfunc Answer() int{return 1}"); err != nil {
+	if _, err = c.Compile(context.Background(), "package main\n\nfunc Answer() int64 { return 1 }\n"); err != nil {
 		t.Fatal(err)
 	}
 	if b.seen.OS != runtime.GOOS || b.seen.Arch != runtime.GOARCH {
@@ -146,7 +146,7 @@ func TestCompilerRejectsProbeTargetMismatch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = c.Compile(context.Background(), "package main\nfunc Answer() int{return 1}")
+	_, err = c.Compile(context.Background(), "package main\n\nfunc Answer() int64 { return 1 }\n")
 	if err == nil || !strings.Contains(err.Error(), "target") || b.builds != 0 {
 		t.Fatal("mismatched target reached build", err, b.builds)
 	}
@@ -170,5 +170,35 @@ func TestCompilerRejectsCGOBuilderBeforeBuild(t *testing.T) {
 	_, err = c.Compile(context.Background(), "package main")
 	if err == nil || !strings.Contains(err.Error(), "CGO") || b.builds != 0 {
 		t.Fatalf("CGO builder reached build: %v builds=%d", err, b.builds)
+	}
+}
+
+type wrongIntegerBuilder struct {
+	builder.Builder
+	builds int
+}
+
+func (b *wrongIntegerBuilder) Probe(ctx context.Context, t builder.Target) (builder.Toolchain, error) {
+	tc, e := b.Builder.Probe(ctx, t)
+	tc.IntegerBits = 32
+	return tc, e
+}
+func (b *wrongIntegerBuilder) Build(context.Context, builder.Toolchain, builder.Plan) (string, error) {
+	b.builds++
+	return "", errBuilder
+}
+func TestCompilerRejectsIntegerModelMismatch(t *testing.T) {
+	b := &wrongIntegerBuilder{Builder: builderplugin.NewBackend(builderplugin.Options{})}
+	p, e := policy.NewSource(policy.Options{Deterministic: true}, security.NewReviewer())
+	if e != nil {
+		t.Fatal(e)
+	}
+	c, e := newTestCompiler(t, Options{OutputDir: t.TempDir()}, testDependencies{Policy: p, ABI: abi.NewGenerator(), Injector: &gas.Injector{}, Profiler: &gas.Profiler{}, Builder: b})
+	if e != nil {
+		t.Fatal(e)
+	}
+	_, e = c.Compile(context.Background(), "package contract\nfunc Value() int64 {var n int=2147483647;n++;return int64(n)}")
+	if e == nil || !strings.Contains(e.Error(), "integer model mismatch") || b.builds != 0 {
+		t.Fatalf("wrong model reached build: %v builds=%d", e, b.builds)
 	}
 }

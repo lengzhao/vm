@@ -41,7 +41,7 @@ func BuildGasProfile(source string) (*capgas.GasProfile, error) {
 	apiPkg := contractapiImportName(file)
 
 	profile := &capgas.GasProfile{
-		Version:   1,
+		Version:   2,
 		EntryGas:  capprotocol.GasEntryBase,
 		Functions: make(map[string]capgas.FunctionGasProfile),
 	}
@@ -51,7 +51,10 @@ func BuildGasProfile(source string) (*capgas.GasProfile, error) {
 		if !ok || fn.Recv != nil || fn.Body == nil || !fn.Name.IsExported() {
 			continue
 		}
-		profile.Functions[fn.Name.Name] = scanFunction(fn, pkgFuncs, apiPkg)
+		fp := scanFunction(fn, pkgFuncs, apiPkg)
+		fp.CodecGas, fp.RequiresDryRun = signatureCodecGas(fn)
+		fp.RequiresDryRun = fp.RequiresDryRun || usesDynamicCodec(file, apiPkg)
+		profile.Functions[fn.Name.Name] = fp
 	}
 	return profile, nil
 }
@@ -61,12 +64,15 @@ func EstimateFromProfile(p *capgas.GasProfile, function string, loopBound uint64
 	if p == nil {
 		return 0, nil, fmt.Errorf("nil gas profile")
 	}
-	if p.Version != 1 {
-		return 0, nil, fmt.Errorf("unsupported gas profile version %d; require version 1", p.Version)
+	if p.Version != 2 {
+		return 0, nil, fmt.Errorf("unsupported gas profile version %d; require version 2", p.Version)
 	}
 	fp, ok := p.Functions[function]
 	if !ok {
 		return 0, nil, fmt.Errorf("function %q not found in gas profile", function)
+	}
+	if fp.RequiresDryRun {
+		return 0, nil, fmt.Errorf("binary codec costs require dry_run estimation")
 	}
 	if loopBound == 0 {
 		loopBound = 1000
@@ -90,8 +96,9 @@ func EstimateFromProfile(p *capgas.GasProfile, function string, loopBound uint64
 		"funcs": funcs,
 		"loops": loops,
 		"api":   api,
+		"codec": fp.CodecGas,
 	}
-	return entry + funcs + loops + api, breakdown, nil
+	return entry + funcs + loops + api + fp.CodecGas, breakdown, nil
 }
 
 func packageFuncNames(file *ast.File) map[string]bool {

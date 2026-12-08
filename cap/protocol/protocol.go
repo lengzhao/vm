@@ -1,12 +1,15 @@
 package protocol
 
 // ProtocolVersion is the only supported wire protocol.
-const ProtocolVersion = 3
+const ProtocolVersion = 4
 
 type ErrorCode string
 
 const (
 	CodeCallFailure        ErrorCode = "CALL_FAILURE"
+	CodeUnsupportedType    ErrorCode = "UNSUPPORTED_TYPE"
+	CodeInvalidEncoding    ErrorCode = "INVALID_ENCODING"
+	CodeCodecLimitExceeded ErrorCode = "CODEC_LIMIT_EXCEEDED"
 	CodeInvalidRequest     ErrorCode = "INVALID_REQUEST"
 	CodeInvalidArguments   ErrorCode = "INVALID_ARGUMENTS"
 	CodeUnknownFunction    ErrorCode = "UNKNOWN_FUNCTION"

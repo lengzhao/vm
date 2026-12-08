@@ -21,23 +21,24 @@ func compileTestContract(t *testing.T, dir, source string) *Artifact {
 
 func TestProcessRunnerSuccess(t *testing.T) {
 	dir := t.TempDir()
-	contract := compileTestContract(t, dir, `
-package main
+	contract := compileTestContract(t, dir, `package main
 
-func Add(a, b int) int {
+func Add(a, b int64) int64 {
 	return a + b
 }
-`)
+`,
+	)
 
 	runner := NewProcessRunner(5 * time.Second)
 	result, err := runner.Run(context.Background(), contract, CallRequest{
 		Function: "Add",
-		Args:     []interface{}{3, 4},
+		Args:     []interface{}{int64(3), int64(4)},
 	})
 	if err != nil {
 		t.Fatalf("run failed: %v", err)
 	}
-	if string(result.Data) != "7" {
+	if string(result.Data) !=
+		encoded(t, int64(7)) {
 		t.Fatalf("expected 7, got %s", string(result.Data))
 	}
 	if result.GasConsumed < 10 {
@@ -47,13 +48,13 @@ func Add(a, b int) int {
 
 func TestProcessRunnerUnknownFunction(t *testing.T) {
 	dir := t.TempDir()
-	contract := compileTestContract(t, dir, `
-package main
+	contract := compileTestContract(t, dir, `package main
 
-func Add(a, b int) int {
+func Add(a, b int64) int64 {
 	return a + b
 }
-`)
+`,
+	)
 
 	runner := NewProcessRunner(5 * time.Second)
 	_, err := runner.Run(context.Background(), contract, CallRequest{
@@ -88,9 +89,9 @@ func TestProcessRunnerValidation(t *testing.T) {
 	}
 
 	dir := t.TempDir()
-	contract := compileTestContract(t, dir, `
-package main
-func Add(a, b int) int { return a + b }
+	contract := compileTestContract(t, dir, `package main
+
+func Add(a, b int64) int64 { return a + b }
 `)
 	_, err = runner.Run(context.Background(), contract, CallRequest{Function: ""})
 	if err == nil {
@@ -122,7 +123,7 @@ func TestProcessRunnerInvalidJSONResponse(t *testing.T) {
 func TestProcessRunnerNonZeroExitWithErrorJSON(t *testing.T) {
 	dir := t.TempDir()
 	execPath := filepath.Join(dir, "fail_contract")
-	script := "#!/bin/sh\necho '{\"version\":3,\"ok\":false,\"code\":\"CONTRACT_ERROR\",\"error\":\"boom\",\"gas\":3}'\nexit 1\n"
+	script := "#!/bin/sh\necho '{\"version\":4,\"ok\":false,\"code\":\"CONTRACT_ERROR\",\"error\":\"boom\",\"gas\":3}'\nexit 1\n"
 	if err := os.WriteFile(execPath, []byte(script), 0755); err != nil {
 		t.Fatalf("write script: %v", err)
 	}
@@ -166,17 +167,17 @@ func Hang() {
 
 func TestProcessRunnerGasLimit(t *testing.T) {
 	dir := t.TempDir()
-	contract := compileTestContract(t, dir, `
-package main
+	contract := compileTestContract(t, dir, `package main
 
-func Loop() int {
+func Loop() int64 {
 	sum := 0
 	for i := 0; i < 1000; i++ {
 		sum = sum + i
 	}
-	return sum
+	return int64(sum)
 }
-`)
+`,
+	)
 
 	runner := NewProcessRunner(5 * time.Second)
 	ctx := WithGasLimit(context.Background(), 20)

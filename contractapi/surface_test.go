@@ -10,7 +10,7 @@ import (
 )
 
 func TestSDKExportsOnlyBusinessAPI(t *testing.T) {
-	allowed := map[string]bool{"BlockHeight": true, "BlockTime": true, "Sender": true, "ContractAddress": true, "Log": true, "DefaultObject": true, "OpenObject": true, "CreateObject": true, "Call": true, "Object": true}
+	allowed := map[string]bool{"BlockHeight": true, "BlockTime": true, "Sender": true, "ContractAddress": true, "Log": true, "DefaultObject": true, "OpenObject": true, "CreateObject": true, "Call": true, "Object": true, "Encode": true, "Decode": true, "GetAs": true, "SetAs": true, "CallAs": true}
 	methods := map[string]bool{"Get": true, "Set": true, "Delete": true, "Owner": true, "Transfer": true, "Destroy": true}
 	files, err := filepath.Glob("*.go")
 	if err != nil {

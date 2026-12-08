@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	binary "github.com/lengzhao/binary"
 	"io"
 	"os"
 	"path/filepath"
@@ -40,7 +41,7 @@ func TestBoltBackupRestoresCommittedStateAndPendingReceipts(t *testing.T) {
 		t.Fatal(e)
 	}
 	put(t, st, capstate.StateKey{Contract: "a", Key: "k"}, "receipt-state")
-	if e = session.Finalize(ctx, st, capbatch.BatchReceipt{Index: 0, Result: &capexecution.ExecuteResult{Data: []byte(`1`), GasConsumed: 11}}); e != nil {
+	if e = session.Finalize(ctx, st, capbatch.BatchReceipt{Index: 0, Result: &capexecution.ExecuteResult{Data: []byte{1, 0, 0, 0, 0, 0, 0, 0}, Type: binary.Schema{Kind: "int64"}, GasConsumed: 11}}); e != nil {
 		t.Fatal(e)
 	}
 	if e = session.Close(); e != nil {
@@ -71,7 +72,8 @@ func TestBoltBackupRestoresCommittedStateAndPendingReceipts(t *testing.T) {
 	}
 	defer resumed.Close()
 	prefix, e := resumed.Prefix(ctx)
-	if e != nil || len(prefix) != 1 || string(prefix[0].Result.Data) != "1" {
+	if e != nil || len(prefix) != 1 || string(prefix[0].Result.Data) !=
+		encoded(t, int64(1)) {
 		t.Fatalf("prefix=%v err=%v", prefix, e)
 	}
 	rt, e := resumed.BeginSnapshot(ctx)

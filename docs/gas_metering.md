@@ -149,7 +149,7 @@ Gas 初始化/重置等管理符号仅供编译器入口使用。合约源码禁
 
 ## 默认 Object Gas（C2）
 
-Get / Set / Delete 固定为 5 / 10 / 5，字段与消息总量受独立资源上限约束。AST 画像在导入 contractapi 时统计同名 Get/Set/Delete 方法为 Object 调用，因此可能包含无关方法；函数值间接调用仍可能漏计。画像保持 schema v1，Gas 语义版本升级为 go-gas-v4-host-api。静态值仍是启发式估算，硬限制由运行时与宿主校验执行。详见 [Object 与执行事务](object_runtime.md)。
+Get / Set / Delete 固定为 5 / 10 / 5，字段与消息总量受独立资源上限约束。AST 画像在导入 contractapi 时统计同名 Get/Set/Delete 方法为 Object 调用，因此可能包含无关方法；函数值间接调用仍可能漏计。画像使用 schema v2，Gas 语义版本为 go-gas-v5-binary-codec。固定标量入口包含 codec 成本；动态类型或编解码/跨合约 API 要求 dry_run 估算。静态值仍是启发式估算，硬限制由运行时与宿主校验执行。详见 [Object 与执行事务](object_runtime.md)。
 
 ## 跨合约 Gas（C3）
 

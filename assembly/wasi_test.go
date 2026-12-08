@@ -2,7 +2,6 @@ package assembly_test
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"os"
 	"reflect"
@@ -29,6 +28,11 @@ func wasiConfig(t testing.TB) assembly.Config {
 	cfg.Plugins["compiler"].(map[string]any)["use"] = "compiler/wasip1"
 	cfg.Plugins["runner"] = map[string]any{"use": "runner/wazero", "config": map[string]any{"timeout": "60s", "memoryMB": 128, "engine": "compiler"}}
 	cfg.Plugins["validator"].(map[string]any)["config"] = map[string]any{"targetOS": "wasip1", "targetArch": "wasm"}
+	if binary := os.Getenv("VM_TEST_TINYGO"); binary != "" {
+		cfg.Plugins["policy"].(map[string]any)["config"].(map[string]any)["intBits"] = 32
+		cfg.Plugins["builder"] = map[string]any{"use": "builder/tinygo", "config": map[string]any{"binary": binary, "goRoot": os.Getenv("VM_TEST_TINYGO_GOROOT"), "wasmOpt": os.Getenv("VM_TEST_WASMOPT")}}
+		cfg.Plugins["compiler"].(map[string]any)["config"].(map[string]any)["buildTimeout"] = "3m"
+	}
 	return cfg
 }
 func loadWASI(t testing.TB, source string) (*assembly.Runtime, string) {
@@ -55,25 +59,59 @@ func loadWASI(t testing.TB, source string) (*assembly.Runtime, string) {
 }
 
 const wasiContract = `package contract
-import("github.com/lengzhao/vm/contractapi";"errors";"strconv")
-func Add(a,b int64) int64 {return a+b}
-func Width() int {return strconv.IntSize}
-func Write(v string) error {contractapi.Log("write","v",v);return contractapi.DefaultObject().Set("value",[]byte(v))}
-func Read() string {v,_,_:=contractapi.DefaultObject().Get("value");return string(v)}
-func FailedWrite() error {contractapi.DefaultObject().Set("value",[]byte("bad"));return errors.New("failure")}
-func OOGWrite() int {contractapi.DefaultObject().Set("value",[]byte("oog"));for i:=0;i<100;i++{};return 1}
-func Child(a string) error {_,err:=contractapi.Call(a,"Write","child");return err}
-func ChildFailure(a string) error {contractapi.Call(a,"Write","bad-child");return errors.New("failure")}`
 
+import (
+	"errors"
+	"github.com/lengzhao/vm/contractapi"
+	"strconv"
+)
+
+func Add(a, b int64) int64 { return a + b }
+func Width() int64         { return strconv.IntSize }
+func Write(v string) error {
+	contractapi.Log("write", "v", v)
+	return contractapi.DefaultObject().Set("value", []byte(v))
+}
+func Read() string { v, _, _ := contractapi.DefaultObject().Get("value"); return string(v) }
+func FailedWrite() error {
+	contractapi.DefaultObject().Set("value", []byte("bad"))
+	return errors.New("failure")
+}
+func OOGWrite() int64 {
+	contractapi.DefaultObject().Set("value", []byte("oog"))
+	for i := 0; i < 100; i++ {
+	}
+	return 1
+}
+func Child(a string) error { _, err := contractapi.Call(a, "Write", "child"); return err }
+func ChildFailure(a string) error {
+	contractapi.Call(a, "Write", "bad-child")
+	return errors.New("failure")
+}
+`
 const wasiIsolationContract = `package contract
 import("os";"net")
 func Isolation(path string) bool {_,r:=os.ReadFile(path);w:=os.WriteFile(path,[]byte("bad"),0600);sock,n:=net.Dial("tcp","1.1.1.1:53");if sock!=nil{sock.Close()};return r!=nil && w!=nil && n!=nil && os.Getenv("VM_TEST_SECRET")==""}
 `
 
 const wasiResourceContract = `package contract
+
 import "fmt"
-func Allocate() int {v:=make([]byte,256<<20);for i:=0;i<len(v);i+=4096 {v[i]=1};return len(v)}
-func Flood() int {for i:=0;i<2000;i++ {fmt.Print("xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx")};return 0}`
+
+func Allocate() int64 {
+	v := make([]byte, 256<<20)
+	for i := 0; i < len(v); i += 4096 {
+		v[i] = 1
+	}
+	return int64(len(v))
+}
+func Flood() int64 {
+	for i := 0; i < 2000; i++ {
+		fmt.Print("xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx")
+	}
+	return 0
+}
+`
 
 func TestWASIHostTransactions(t *testing.T) {
 	rt, a := loadWASI(t, wasiContract)
@@ -88,7 +126,14 @@ func TestWASIHostTransactions(t *testing.T) {
 		}
 		return r
 	}
-	if string(call(a, "Add", json.Number("9223372036854775806"), 1).Data) != "9223372036854775807" || string(call(a, "Width").Data) != "64" {
+	width := int64(64)
+	if os.Getenv("VM_TEST_TINYGO") != "" {
+		width = 32
+	} // TinyGo wasm32 has 32-bit int; contract ABI uses explicit widths.
+	if string(call(a, "Add", int64(9223372036854775806), int64(1)).Data) !=
+		encoded(t, int64(9223372036854775807)) ||
+		string(call(a, "Width").Data) !=
+			encoded(t, width) {
 		t.Fatal("integer semantics differ")
 	}
 	if len(call(a, "Write", "good").Events) != 1 {
@@ -97,13 +142,15 @@ func TestWASIHostTransactions(t *testing.T) {
 	if _, err := rt.App().Execute(ctx, capexecution.ExecutionRequest{Address: a, Function: "FailedWrite"}); err == nil {
 		t.Fatal("business failure succeeded")
 	}
-	if string(call(a, "Read").Data) != `"good"` {
+	if string(call(a, "Read").Data) !=
+		encoded(t, "good") {
 		t.Fatal("failure committed")
 	}
 	if _, err := rt.App().EstimateGas(ctx, a, "Write", &capexecution.EstimateOptions{DryRun: true, Args: []any{"dry"}}); err != nil {
 		t.Fatal(err)
 	}
-	if string(call(a, "Read").Data) != `"good"` {
+	if string(call(a, "Read").Data) !=
+		encoded(t, "good") {
 		t.Fatal("DryRun committed")
 	}
 	_, err := rt.App().Execute(ctx, capexecution.ExecutionRequest{Address: a, Function: "OOGWrite", CallContext: &caphost.CallContext{GasLimit: caphost.Uint64Ptr(40)}})
@@ -111,7 +158,8 @@ func TestWASIHostTransactions(t *testing.T) {
 	if !errors.As(err, &ee) || ee.Code != capprotocol.CodeGasLimitExceeded {
 		t.Fatalf("OOG: %v", err)
 	}
-	if string(call(a, "Read").Data) != `"good"` {
+	if string(call(a, "Read").Data) !=
+		encoded(t, "good") {
 		t.Fatal("OOG committed")
 	}
 	c, err := rt.App().Get(ctx, a)
@@ -124,13 +172,15 @@ func TestWASIHostTransactions(t *testing.T) {
 		t.Fatal(err)
 	}
 	call(a, "Child", b)
-	if string(call(b, "Read").Data) != `"child"` {
+	if string(call(b, "Read").Data) !=
+		encoded(t, "child") {
 		t.Fatal("child write missing")
 	}
 	if _, err := rt.App().Execute(ctx, capexecution.ExecutionRequest{Address: a, Function: "ChildFailure", Args: []any{b}}); err == nil {
 		t.Fatal("parent failure succeeded")
 	}
-	if string(call(b, "Read").Data) != `"child"` {
+	if string(call(b, "Read").Data) !=
+		encoded(t, "child") {
 		t.Fatal("child write escaped rollback")
 	}
 
@@ -146,7 +196,7 @@ func TestWASIMatchesNativeAndConcurrentCalls(t *testing.T) {
 		if !wasm {
 			cfg = assembly.DefaultConfig(assembly.Options{ContractStorageDir: t.TempDir(), EnableSecurityChecks: true, RequireDeterminism: true, EnableGasMetering: true, MaxGasLimit: 1000000})
 		} else {
-			cfg.Plugins["policy"].(map[string]any)["config"] = map[string]any{"enableSecurity": true, "deterministic": true}
+			cfg.Plugins["policy"].(map[string]any)["config"] = map[string]any{"enableSecurity": true, "deterministic": true, "intBits": codecIntegerBits()}
 			cfg.Plugins["compiler"].(map[string]any)["config"].(map[string]any)["requireDeterminism"] = true
 		}
 		rt, err := assembly.Build(context.Background(), cfg)
@@ -168,7 +218,7 @@ func TestWASIMatchesNativeAndConcurrentCalls(t *testing.T) {
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
-				r, e := rt.App().Execute(context.Background(), capexecution.ExecutionRequest{Address: a, Function: "Value", Args: []any{json.Number("18446744073709551615")}})
+				r, e := rt.App().Execute(context.Background(), capexecution.ExecutionRequest{Address: a, Function: "Value", Args: []any{uint64(18446744073709551615)}})
 				if e != nil {
 					errs <- e
 				} else {
@@ -231,8 +281,9 @@ func TestWASIInterpreterChoice(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, err := rt.App().Execute(context.Background(), capexecution.ExecutionRequest{Address: a, Function: "Add", Args: []any{2, 3}})
-	if err != nil || string(r.Data) != "5" {
+	r, err := rt.App().Execute(context.Background(), capexecution.ExecutionRequest{Address: a, Function: "Add", Args: []any{int64(2), int64(3)}})
+	if err != nil || string(r.Data) !=
+		encoded(t, int64(5)) {
 		t.Fatalf("interpreter: %v %v", r, err)
 	}
 }
@@ -255,7 +306,8 @@ func TestWASIIsolation(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("VM_TEST_SECRET", "host-secret")
-	if string(call(a, "Isolation", path).Data) != "true" {
+	if string(call(a, "Isolation", path).Data) !=
+		encoded(t, true) {
 		t.Fatal("ambient capability leaked")
 	}
 	data, _ := os.ReadFile(path)
@@ -276,7 +328,7 @@ func TestWASIResources(t *testing.T) {
 		if fn == "Flood" && ee.Code != capprotocol.CodeOutputLimit {
 			t.Fatalf("output limit misclassified: %v", err)
 		}
-		if fn == "Allocate" && (ee.Code != capprotocol.CodeProcessFailure || !strings.Contains(strings.ToLower(err.Error()), "memory")) {
+		if fn == "Allocate" && (ee.Code != capprotocol.CodeProcessFailure || !(strings.Contains(strings.ToLower(err.Error()), "memory") || (os.Getenv("VM_TEST_TINYGO") != "" && strings.Contains(err.Error(), "runtime.alloc") && strings.Contains(err.Error(), "runtimeFatal")))) {
 			t.Fatalf("memory limit misclassified: %v", err)
 		}
 	}

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	binary "github.com/lengzhao/binary"
 
 	capcall "github.com/lengzhao/vm/cap/call"
 	caphost "github.com/lengzhao/vm/cap/host"
@@ -25,6 +26,14 @@ func (o *objectOutput) handleCall(line []byte) error {
 	if err := decoder.Decode(&req); err != nil {
 		return reject(capprotocol.CodeInvalidResponse, err)
 	}
+	if e := capprotocol.ValidateValues(req.Args); e != nil {
+		return reject(capprotocol.CodeInvalidResponse, e)
+	}
+	if req.ExpectedReturnType != nil {
+		if e := binary.NewCodec(nil).CheckSchema(*req.ExpectedReturnType); e != nil {
+			return reject(capprotocol.CodeInvalidResponse, e)
+		}
+	}
 	o.calls++
 	if req.Version != capprotocol.ProtocolVersion || req.Gas == nil || req.Args == nil || req.Address == "" || req.Function == "" || o.calls > caphost.MaxObjectCalls {
 		return reject(capprotocol.CodeInvalidResponse, fmt.Errorf("invalid cross-call request"))
@@ -44,7 +53,7 @@ func (o *objectOutput) handleCall(line []byte) error {
 	for i, event := range req.Events {
 		events[i] = caphost.Event{Name: event.Name, Fields: event.Fields}
 	}
-	result, err := caller.Call(o.ctx, capcall.CrossCallRequest{Address: req.Address, Function: req.Function, Args: req.Args, GasConsumed: *req.Gas, Events: events})
+	result, err := caller.Call(o.ctx, capcall.CrossCallRequest{Address: req.Address, Function: req.Function, Args: req.Args, ExpectedReturnType: req.ExpectedReturnType, GasConsumed: *req.Gas, Events: events})
 	if err != nil {
 		code := capcall.CodeCallFailure
 		var ee *capprotocol.ExecutionError
@@ -53,7 +62,7 @@ func (o *objectOutput) handleCall(line []byte) error {
 		}
 		return reject(code, err)
 	}
-	if result == nil || len(result.Data) > capcall.MaxCrossResultBytes || (len(result.Data) > 0 && !json.Valid(result.Data)) {
+	if result == nil || len(result.Data) > capcall.MaxCrossResultBytes {
 		return reject(capprotocol.CodeInvalidResponse, fmt.Errorf("invalid child result"))
 	}
 	if result.GasConsumed > ^uint64(0)-*req.Gas {
@@ -63,13 +72,13 @@ func (o *objectOutput) handleCall(line []byte) error {
 	if o.gasLimit > 0 && o.gasFloor > o.gasLimit {
 		return reject(capprotocol.CodeGasLimitExceeded, fmt.Errorf("child exceeds shared gas budget"))
 	}
-	data := result.Data
-	if len(data) == 0 {
-		data = []byte("null")
+	value := capprotocol.Value{Type: result.Type, Data: result.Data}
+	if err := capprotocol.ValidateValue(value); err != nil {
+		return reject(capprotocol.CodeInvalidResponse, err)
 	}
 	ok = true
 	gas := result.GasConsumed
-	payload, err := json.Marshal(capprotocol.CrossCallResponse{Version: capprotocol.ProtocolVersion, OK: &ok, Result: data, Gas: &gas})
+	payload, err := json.Marshal(capprotocol.CrossCallResponse{Version: capprotocol.ProtocolVersion, OK: &ok, Result: value, Gas: &gas})
 	if err != nil {
 		return reject(capprotocol.CodeInvalidResponse, err)
 	}

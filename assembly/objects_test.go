@@ -22,17 +22,41 @@ import (
 )
 
 const ownedContract = `package main
-import ("errors";"github.com/lengzhao/vm/contractapi")
-func Create(id string) error { _,e:=contractapi.CreateObject(id);return e }
-func Put(id,value string) error {return contractapi.OpenObject(id).Set("k",[]byte(value))}
-func Read(id string)(string,error) {v,_,e:=contractapi.OpenObject(id).Get("k");return string(v),e}
-func Transfer(id,to string) error{return contractapi.OpenObject(id).Transfer(to)}
-func Destroy(id string) error{return contractapi.OpenObject(id).Destroy()}
-func Fail(id string) error{if e:=contractapi.OpenObject(id).Set("k",[]byte("bad"));e!=nil{return e};return errors.New("rollback")}
-func Ignore(id string) string{contractapi.OpenObject(id).Set("k",[]byte("bad"));return "ignored"}
-func ChildFail(target,id string) error{_,e:=contractapi.Call(target,"Put",id,"bad-child");if e!=nil{return e};return errors.New("parent rollback")}
-func OOG(id string) int {contractapi.OpenObject(id).Set("k",[]byte("oog"));for i:=0;i<100;i++{};return 1}
-func Child(target,id string) error{_,e:=contractapi.Call(target,"Put",id,"child");return e}
+
+import (
+	"errors"
+	"github.com/lengzhao/vm/contractapi"
+)
+
+func Create(id string) error     { _, e := contractapi.CreateObject(id); return e }
+func Put(id, value string) error { return contractapi.OpenObject(id).Set("k", []byte(value)) }
+func Read(id string) (string, error) {
+	v, _, e := contractapi.OpenObject(id).Get("k")
+	return string(v), e
+}
+func Transfer(id, to string) error { return contractapi.OpenObject(id).Transfer(to) }
+func Destroy(id string) error      { return contractapi.OpenObject(id).Destroy() }
+func Fail(id string) error {
+	if e := contractapi.OpenObject(id).Set("k", []byte("bad")); e != nil {
+		return e
+	}
+	return errors.New("rollback")
+}
+func Ignore(id string) string { contractapi.OpenObject(id).Set("k", []byte("bad")); return "ignored" }
+func ChildFail(target, id string) error {
+	_, e := contractapi.Call(target, "Put", id, "bad-child")
+	if e != nil {
+		return e
+	}
+	return errors.New("parent rollback")
+}
+func OOG(id string) int64 {
+	contractapi.OpenObject(id).Set("k", []byte("oog"))
+	for i := 0; i < 100; i++ {
+	}
+	return 1
+}
+func Child(target, id string) error { _, e := contractapi.Call(target, "Put", id, "child"); return e }
 `
 
 func objectsConfig(t *testing.T) assembly.Config {
@@ -80,7 +104,8 @@ func TestOwnedObjectsRealExecutionRecoveryAndAuthorization(t *testing.T) {
 	run(req(a, "alice", "Put", "x", "good"), false)
 	run(req(a, "bob", "Ignore", "x"), true)
 	run(req(a, "alice", "Fail", "x"), true)
-	if v := run(req(a, "bob", "Read", "x"), false); string(v.Data) != `"good"` {
+	if v := run(req(a, "bob", "Read", "x"), false); string(v.Data) !=
+		encoded(t, "good") {
 		t.Fatal(string(v.Data))
 	}
 	run(req(b, "alice", "Read", "x"), true)
@@ -89,7 +114,8 @@ func TestOwnedObjectsRealExecutionRecoveryAndAuthorization(t *testing.T) {
 	run(req(b, "alice", "Transfer", "x", a), false)
 	run(req(a, "alice", "Child", b, "x"), false)
 	run(req(a, "alice", "ChildFail", b, "x"), true)
-	if v := run(req(b, "alice", "Read", "x"), false); string(v.Data) != `"child"` {
+	if v := run(req(b, "alice", "Read", "x"), false); string(v.Data) !=
+		encoded(t, "child") {
 		t.Fatal("child rollback", string(v.Data))
 	}
 	low := req(a, "alice", "OOG", "x")
@@ -121,7 +147,8 @@ func TestOwnedObjectsRealExecutionRecoveryAndAuthorization(t *testing.T) {
 	if e != nil || len(again) != 4 || !reflect.DeepEqual(normalize(t, items), normalize(t, again[:3])) {
 		t.Fatal("replay differs", again, e)
 	}
-	if v := run(req(a, "alice", "Read", "x"), false); string(v.Data) != `"final"` {
+	if v := run(req(a, "alice", "Read", "x"), false); string(v.Data) !=
+		encoded(t, "final") {
 		t.Fatal(string(v.Data))
 	}
 	replay, e := rt.App().(capbatch.RecoverableBatchExecutor).ExecuteRecoverableBatch(ctx, batchReq)
@@ -133,7 +160,8 @@ func TestOwnedObjectsRealExecutionRecoveryAndAuthorization(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	if v := run(req(a, "bob", "Read", "x"), false); string(v.Data) != `"final"` {
+	if v := run(req(a, "bob", "Read", "x"), false); string(v.Data) !=
+		encoded(t, "final") {
 		t.Fatal("DryRun committed", string(v.Data))
 	}
 	run(req(a, "bob", "Destroy", "x"), false)

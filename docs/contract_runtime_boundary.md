@@ -26,7 +26,7 @@ SDK 的唯一可编辑定义位于 `plugins/contractruntime/sdk.go.tmpl`，根 `
 go generate ./contractapi
 ```
 
-编译器将 SDK 模板、运行时和 cap/protocol 的完整源码写入独立构建目录，使用同一模块路径本地构建，无旧 SDK 或模块替换兼容路径。生成文件一致性测试防止本机 SDK 与合约内 SDK 漂移；SourceFiles 返回独立副本，完整路径/源码 map 的规范 JSON 进入 runtime digest 与缓存身份。
+编译器将 SDK 模板、运行时、cap/protocol 和正式 binary 依赖导出的源码的完整源码写入独立构建目录，使用同一模块路径本地构建，无旧 SDK 或模块替换兼容路径。生成文件一致性测试防止本机 SDK 与合约内 SDK 漂移；SourceFiles 返回独立副本，完整路径/源码 map 的规范 JSON 进入 runtime digest 与缓存身份。
 
 ## 验证
 
@@ -41,3 +41,5 @@ SDK 导出面测试限制函数、类型、方法及字段；恶意合约测试�
 contractapi 只转发需要给合约使用的业务方法。入口可以导入 plugins/contractruntime；原始合约源码对 VM 的导入只能是 contractapi。标准库仍由既有策略限制。每个独立可执行文件/WASI 模块只处理一次调用，因此无需为尚不存在的进程内多会话后端预建会话抽象。
 
 contractruntime 位于合约进程/模块内，不应当被当作进程外可信授权主体。真正的对象授权、作用域、调用边界、费用下界校验、状态事务提交由 VM 的宿主侧执行。原生 Go 的精确控制点计费仍依赖受信任的编译与插桩；包封装不是任意恶意原生代码的隔离证明。
+
+泛型业务函数 Encode/Decode、CallAs、GetAs/SetAs 也属于 contractapi；其内部使用严格 binary 入口，计费与错误锁存由可信 runtime 持有。

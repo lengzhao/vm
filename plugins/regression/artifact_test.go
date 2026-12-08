@@ -23,7 +23,7 @@ import (
 
 func TestCompileRejectsTamperedCache(t *testing.T) {
 	c := testCompiler(t.TempDir(), true)
-	source := "package main;func F()int{return 7}"
+	source := "package main\n\nfunc F() int64 { return 7 }\n"
 	compiled, err := c.Compile(context.Background(), source)
 	if err != nil {
 		t.Fatal(err)
@@ -41,7 +41,7 @@ func TestArtifactTamperingRejected(t *testing.T) {
 		t.Run(target, func(t *testing.T) {
 			dir := t.TempDir()
 			e := testEngine(t, VMConfig{ContractStorageDir: dir})
-			c, err := e.Compile(context.Background(), "package main;func F()int{return 7}")
+			c, err := e.Compile(context.Background(), "package main\n\nfunc F() int64 { return 7 }\n")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -124,7 +124,7 @@ func TestDeployRejectsChangedBinaryAndMetadata(t *testing.T) {
 	e := testEngine(t, VMConfig{ContractStorageDir: t.TempDir()})
 	for _, target := range []string{"binary", "policy", "gas", "abi"} {
 		t.Run(target, func(t *testing.T) {
-			c := compileTestContract(t, t.TempDir(), "package main;func F()int{return 7}")
+			c := compileTestContract(t, t.TempDir(), "package main\n\nfunc F() int64 { return 7 }\n")
 			switch target {
 			case "binary":
 				if err := os.WriteFile(c.ExecutablePath, []byte("tampered"), 0755); err != nil {
@@ -147,7 +147,7 @@ func TestDeployRejectsChangedBinaryAndMetadata(t *testing.T) {
 }
 
 func TestManifestRulesAndSourceDigest(t *testing.T) {
-	source := "package main;func F()int{return 7}"
+	source := "package main\n\nfunc F() int64 { return 7 }\n"
 	c := compileTestContract(t, t.TempDir(), source)
 	expectedSource := sha256.Sum256([]byte(source))
 	if c.Manifest.Build.SourceSHA256 != fmt.Sprintf("%x", expectedSource) {
@@ -177,7 +177,7 @@ func TestManifestRulesAndSourceDigest(t *testing.T) {
 }
 
 func TestNativeRulesRejectWellFormedUnsupportedArtifacts(t *testing.T) {
-	original := compileTestContract(t, t.TempDir(), "package main;func F()int{return 7}")
+	original := compileTestContract(t, t.TempDir(), "package main\n\nfunc F() int64 { return 7 }\n")
 	cases := map[string]func(*capartifact.ArtifactBuild){
 		"runtime version": func(b *capartifact.ArtifactBuild) { b.RuntimeVersion = "future-runtime" },
 		"gas version":     func(b *capartifact.ArtifactBuild) { b.GasVersion = "future-gas" },
@@ -208,7 +208,7 @@ func TestNativeRulesRejectWellFormedUnsupportedArtifacts(t *testing.T) {
 func TestGetRejectsIncompatibleNativeRules(t *testing.T) {
 	dir := t.TempDir()
 	e := testEngine(t, VMConfig{ContractStorageDir: dir})
-	c := compileTestContract(t, t.TempDir(), "package main;func F()int{return 7}")
+	c := compileTestContract(t, t.TempDir(), "package main\n\nfunc F() int64 { return 7 }\n")
 	build := c.Manifest.Build
 	build.RuntimeVersion = "future-runtime"
 	if err := artifact.Seal(context.Background(), c, build); err != nil {
@@ -236,7 +236,7 @@ func TestCompileRejectsIncompleteCache(t *testing.T) {
 	for _, target := range []string{"manifest.json", "manifest.sha256", "invalid manifest"} {
 		t.Run(target, func(t *testing.T) {
 			compiler := testCompiler(t.TempDir(), true)
-			source := "package main;func F()int{return 7}"
+			source := "package main\n\nfunc F() int64 { return 7 }\n"
 			c, err := compiler.Compile(context.Background(), source)
 			if err != nil {
 				t.Fatal(err)

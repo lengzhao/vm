@@ -1,11 +1,13 @@
 package execution
 
 import (
+	binary "github.com/lengzhao/binary"
 	caphost "github.com/lengzhao/vm/cap/host"
 )
 
 // ExecuteResult 是带事件的执行结果（推荐使用，结果自包含）
 type ExecuteResult struct {
+	Type        binary.Schema
 	Data        []byte
 	Events      []caphost.Event
 	GasConsumed uint64

@@ -22,7 +22,7 @@ func TestDockerCleanupFailureRejectsSuccessfulResponse(t *testing.T) {
 	script := `#!/bin/sh
 case "$1" in
  create) exit 0;;
- start) read request; echo '{"version":3,"ok":true,"gas":1,"result":7}';;
+ start) read request; echo '{"version":4,"ok":true,"gas":1,"result":{"type":{"kind":"int64"},"data":"BwAAAAAAAAA="}}';;
  rm) echo 'daemon cleanup failure' >&2; exit 1;;
 esac
 `

@@ -231,7 +231,7 @@ func ReviewRuntimeBoundary(file *ast.File) error {
 		}
 		aliases[name] = true
 	}
-	allowed := map[string]bool{"BlockHeight": true, "BlockTime": true, "Sender": true, "ContractAddress": true, "Log": true, "DefaultObject": true, "CreateObject": true, "OpenObject": true, "Call": true}
+	allowed := map[string]bool{"BlockHeight": true, "BlockTime": true, "Sender": true, "ContractAddress": true, "Log": true, "DefaultObject": true, "CreateObject": true, "OpenObject": true, "Call": true, "Encode": true, "Decode": true, "GetAs": true, "SetAs": true, "CallAs": true, "Object": true}
 	var boundaryErr error
 	ast.Inspect(file, func(n ast.Node) bool {
 		if boundaryErr != nil {
@@ -245,6 +245,12 @@ func ReviewRuntimeBoundary(file *ast.File) error {
 		case *ast.FuncDecl:
 			if x.Recv == nil && x.Name.Name == "init" {
 				boundaryErr = fmt.Errorf("contract init functions are not allowed")
+			}
+		case *ast.CompositeLit:
+			if typ, ok := x.Type.(*ast.SelectorExpr); ok && typ.Sel.Name == "Object" {
+				if owner, ok := typ.X.(*ast.Ident); ok && owner.Obj == nil && aliases[owner.Name] {
+					boundaryErr = fmt.Errorf("construct Object through SDK factories")
+				}
 			}
 		case *ast.SelectorExpr:
 			if id, ok := x.X.(*ast.Ident); ok && id.Obj == nil && aliases[id.Name] && !allowed[x.Sel.Name] {

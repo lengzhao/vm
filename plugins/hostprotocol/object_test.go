@@ -52,7 +52,7 @@ func TestObjectRPCBudgetsAndBackendFailure(t *testing.T) {
 				want = capprotocol.CodeGasLimitExceeded
 			}
 			for i := 1; i <= caphost.MaxObjectCalls+1; i++ {
-				frame := fmt.Sprintf("{\"version\":3,\"type\":\"object\",\"op\":\"get\",\"key\":\"x\",\"gas\":%d}\n", 10+i*5)
+				frame := fmt.Sprintf("{\"version\":4,\"type\":\"object\",\"op\":\"get\",\"key\":\"x\",\"gas\":%d}\n", 10+i*5)
 				if err := output.handle([]byte(frame)); err != nil {
 					break
 				}

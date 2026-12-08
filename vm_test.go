@@ -36,7 +36,9 @@ func (a *testApp) Stop(context.Context) error { a.stops++; return nil }
 func init() {
 	pluginkit.Register("test/root-runtime", func(c struct {
 		FailStart bool `json:"failStart"`
-	}) (capapp.App, error) { return &testApp{failStart: c.FailStart}, nil })
+	}) (capapp.App, error) {
+		return &testApp{failStart: c.FailStart}, nil
+	})
 }
 
 func runtimeConfig(failStart bool) assembly.Config {

@@ -63,7 +63,7 @@ func TestPersistentStateRealTransactionsBatchAndReopen(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for addr, want := range map[string]string{a: `"2"`, b: `"1"`} {
+	for addr, want := range map[string]string{a: encoded(t, "2"), b: encoded(t, "1")} {
 		r, e := rt.App().Execute(ctx, capexecution.ExecutionRequest{Address: addr, Function: "Read"})
 		if e != nil || string(r.Data) != want {
 			t.Fatal(r, e)

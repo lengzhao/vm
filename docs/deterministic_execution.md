@@ -1,4 +1,4 @@
-# 确定性源码策略 v3
+# 确定性源码策略 v5
 
 ## 定位与启用
 
@@ -16,16 +16,16 @@ rt, err := vm.Open(ctx, assembly.DefaultConfig(assembly.Options{
 
 启用后 Compile 和 GenerateABI 始终运行基础安全审查与确定性策略，即使 EnableSecurityChecks 为 false。独立编译图使用 assembly.BuildAs[capcompiler.ContractCompiler]，并显式连接 frontend/go 的严格 policy 与 builder。源码审查之后编译仍负责 Go 类型检查与入口可调用性。
 
-策略版本为 `go-deterministic-v4-host-api`。接受的源码能力或执行语义改变时应升级策略版本。严格模式的 Deploy / Execute 拒绝开发模式或缺少策略标签的旧产物，需用严格模式重新编译部署。SourcePolicy 存入代码仓库 code.json；不同策略使用独立编译缓存。
+策略版本为 `go-deterministic-v5-binary-codec`。接受的源码能力或执行语义改变时应升级策略版本。严格模式的 Deploy / Execute 拒绝开发模式或缺少策略标签的旧产物，需用严格模式重新编译部署。SourcePolicy 存入代码仓库 code.json；不同策略使用独立编译缓存。
 
 ## 允许的子集
 
 - 64 位平台的整数、布尔、字符串、数组、切片、结构体与顺序控制；基础审查继续禁止 map、goroutine、channel、select、goto、包级可变变量等。
-- 内部函数、匿名函数、方法及递归仍可使用，受现有 Gas 控制点约束。公开 ABI 支持各宽度整数、byte/rune、bool/string；开发模式的浮点仍被确定性策略拒绝。复合公开参数/返回尚未接入，末位 error 用作状态。
+- 内部函数、匿名函数、方法及递归仍可使用，受现有 Gas 控制点约束。公开 ABI 支持固定宽度整数、byte/rune、bool/string、结构体、数组和切片；所有模式均拒绝浮点和平台宽度 int/uint，末位 error 用作状态。
 - import 仅允许 strconv、errors、github.com/lengzhao/vm/contractapi，允许普通别名，不允许点导入和空导入。
 - strconv 仅开放整数/布尔的 Format、Parse、Append，以及 Quote / Unquote / rune 引用与字符分类；完整符号列表以 determinism.go 为准。ParseInt/ParseUint 的 bitSize=0 采用本策略的 64 位布局。
 - errors 仅允许 New。
-- contractapi 仅允许 BlockHeight、BlockTime、Sender、ContractAddress、Log、DefaultObject、CreateObject、OpenObject、Call 及对象的 Get/Set/Delete/Owner/Transfer/Destroy。
+- contractapi 仅允许 BlockHeight、BlockTime、Sender、ContractAddress、Log、DefaultObject、CreateObject、OpenObject、Call、CallAs、Encode、Decode、GetAs、SetAs 及对象的 Get/Set/Delete/Owner/Transfer/Destroy。
 - 链时间、发送方、区块高度等必须来自 CallContext / Host 的值快照，不读取操作系统时间。
 
 ## 拒绝的能力
@@ -52,3 +52,5 @@ wall clock 超时、进程启动失败、主机内存不足属于节点基础设
 ## 安全边界
 
 这是一项保守的源码限制策略，不是对全部 Go 语义的形式化证明，也不是操作系统沙箱。ProcessRunner 的完整进程树、CPU/内存、文件与网络隔离仍未完成。关闭可选策略后运行的开发产物也不会自动获得确定性。
+
+TinyGo WASI 使用独立的 32 位整数画像：`policy/go` 配置 `intBits: 32`，策略 ID 增加 `-int32` 后缀。默认画像仍是 64 位；编译器检查前端整数模型与构建器声明一致，不允许把 TinyGo wasm32 标为默认64位画像。32位画像中内部 int/uint 及 ParseInt/ParseUint(bitSize=0) 使用32位语义。不同画像不保证相同结果，默认校验禁止混用；固定宽度 ABI 与 binary 编码保持一致。

@@ -37,7 +37,7 @@ func TestOwnedHostBudgetsAndFailureClassification(t *testing.T) {
 				ctx = capobjects.WithObjects(ctx, svc.Bind(tx, capobjects.ObjectScope{Contract: "a", Sender: "bob"}))
 			}
 			o := &objectOutput{boundedOutput: boundedOutput{limit: 1 << 20, cancel: func() {}}, ctx: ctx, reply: io.Discard, gasFloor: 10}
-			line := fmt.Sprintf(`{"version":3,"type":"object","op":%q,"id":%q,"gas":%d%s}`+"\n", tc.op, tc.id, tc.gas, tc.extra)
+			line := fmt.Sprintf(`{"version":4,"type":"object","op":%q,"id":%q,"gas":%d%s}`+"\n", tc.op, tc.id, tc.gas, tc.extra)
 			if e := o.handle([]byte(line)); e == nil {
 				t.Fatal("request accepted")
 			}

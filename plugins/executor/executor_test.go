@@ -3,6 +3,7 @@ package executor_test
 import (
 	"context"
 	"errors"
+	binary "github.com/lengzhao/binary"
 	"testing"
 
 	"github.com/lengzhao/vm/cap/execution"
@@ -43,7 +44,7 @@ type canceledKernel struct{ cancel context.CancelFunc }
 func (k canceledKernel) ExecuteTransaction(ctx context.Context, _ execution.ExecutionRequest, v state.ReadWriter) (*execution.ExecuteResult, error) {
 	v.Set(ctx, state.StateKey{Key: "x"}, []byte("bad"))
 	k.cancel()
-	return &execution.ExecuteResult{Data: []byte(`1`), GasConsumed: 12}, nil
+	return &execution.ExecuteResult{Data: []byte{1, 0, 0, 0, 0, 0, 0, 0}, Type: binary.Schema{Kind: "int64"}, GasConsumed: 12}, nil
 }
 func TestDryRunObservesCancellationFromCustomKernel(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())

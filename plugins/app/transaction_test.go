@@ -1,6 +1,7 @@
 package app
 
 import (
+	binary "github.com/lengzhao/binary"
 	capcontract "github.com/lengzhao/vm/cap/contract"
 
 	"context"
@@ -28,11 +29,12 @@ func TestExecuteTransactionLeavesOwnershipWithCaller(t *testing.T) {
 		if e := o.Set(ctx, "x", []byte("value")); e != nil {
 			t.Fatal(e)
 		}
-		return &caprunner.CallResult{Data: []byte(`1`), GasConsumed: 12, Events: []caphost.Event{{Name: "event"}}}, nil
+		return &caprunner.CallResult{Data: []byte{1, 0, 0, 0, 0, 0, 0, 0}, Type: binary.Schema{Kind: "int64"}, GasConsumed: 12, Events: []caphost.Event{{Name: "event"}}}, nil
 	}}
 	e := testEngine(t, d)
 	r, err := e.ExecuteTransaction(ctx, capexecution.ExecutionRequest{Address: "a", Function: "F"}, tx)
-	if err != nil || string(r.Data) != "1" {
+	if err != nil || string(r.Data) !=
+		encoded(t, int64(1)) {
 		t.Fatal(r, err)
 	}
 	outside, _ := store.BeginSnapshot(ctx)
@@ -58,7 +60,7 @@ func TestExecuteTransactionFailureAndCancellation(t *testing.T) {
 	d := &depsStub{run: func(ctx context.Context) (*caprunner.CallResult, error) {
 		o, _ := caphost.ObjectStoreFromContext(ctx)
 		o.Set(ctx, "x", []byte("bad"))
-		return &caprunner.CallResult{Data: []byte(`1`), Events: []caphost.Event{{Name: "bad"}}, GasConsumed: 12}, boom
+		return &caprunner.CallResult{Data: []byte{1, 0, 0, 0, 0, 0, 0, 0}, Type: binary.Schema{Kind: "int64"}, Events: []caphost.Event{{Name: "bad"}}, GasConsumed: 12}, boom
 	}}
 	e := testEngine(t, d)
 	r, err := e.ExecuteTransaction(ctx, capexecution.ExecutionRequest{Address: "a", Function: "F"}, tx)

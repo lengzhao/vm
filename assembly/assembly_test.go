@@ -2,7 +2,7 @@ package assembly_test
 
 import (
 	"context"
-	"encoding/json"
+	binary "github.com/lengzhao/binary"
 	"os"
 	"strings"
 	"testing"
@@ -22,19 +22,19 @@ type testConfig struct{}
 type answerRunner struct{}
 
 func (*answerRunner) Run(context.Context, *capartifact.Artifact, caprunner.CallRequest) (*caprunner.CallResult, error) {
-	return &caprunner.CallResult{Data: json.RawMessage(`42`), GasConsumed: 7}, nil
+	return &caprunner.CallResult{Data: []byte{42, 0, 0, 0, 0, 0, 0, 0}, Type: binary.Schema{Kind: "int64"}, GasConsumed: 7}, nil
 }
 func init() {
 	pluginkit.Register("test/answer", func(testConfig) (caprunner.Runner, error) { return &answerRunner{}, nil })
 }
 
 func TestDefaultPipeline(t *testing.T) {
-	rt, err := assembly.Build(context.Background(), assembly.DefaultConfig(assembly.Options{ContractStorageDir: t.TempDir(), EnableSecurityChecks: true, EnableGasMetering: true, MaxGasLimit: 100}))
+	rt, err := assembly.Build(context.Background(), assembly.DefaultConfig(assembly.Options{ContractStorageDir: t.TempDir(), EnableSecurityChecks: true, EnableGasMetering: true, MaxGasLimit: 10000}))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer rt.Stop(context.Background())
-	c, err := rt.App().Compile(context.Background(), "package main\nfunc Add(a,b int) int { return a+b }")
+	c, err := rt.App().Compile(context.Background(), "package main\n\nfunc Add(a, b int64) int64 { return a + b }\n")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -42,11 +42,12 @@ func TestDefaultPipeline(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	data, err := rt.App().Execute(context.Background(), capexecution.ExecutionRequest{Address: address, Function: "Add", Args: []any{2, 3}})
+	data, err := rt.App().Execute(context.Background(), capexecution.ExecutionRequest{Address: address, Function: "Add", Args: []any{int64(2), int64(3)}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if string(data.Data) != "5" {
+	if string(data.Data) !=
+		encoded(t, int64(5)) {
 		t.Fatalf("got %s", data.Data)
 	}
 }
@@ -59,7 +60,7 @@ func TestReplaceRunner(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer rt.Stop(context.Background())
-	c, err := rt.App().Compile(context.Background(), "package main\nfunc Answer() int {return 1}")
+	c, err := rt.App().Compile(context.Background(), "package main\n\nfunc Answer() int64 { return 1 }\n")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,7 +69,8 @@ func TestReplaceRunner(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, err := rt.App().Execute(context.Background(), capexecution.ExecutionRequest{Address: a, Function: "Answer"})
-	if err != nil || string(got.Data) != "42" {
+	if err != nil || string(got.Data) !=
+		encoded(t, int64(42)) {
 		t.Fatalf("%s %v", got.Data, err)
 	}
 }
@@ -121,7 +123,7 @@ func TestDefaultPresetLoads(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer rt.Stop(context.Background())
-	c, err := rt.App().Compile(context.Background(), "package main\nfunc Add(a,b int)int{return a+b}")
+	c, err := rt.App().Compile(context.Background(), "package main\n\nfunc Add(a, b int64) int64 { return a + b }\n")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -129,11 +131,13 @@ func TestDefaultPresetLoads(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := rt.App().Execute(context.Background(), capexecution.ExecutionRequest{Address: a, Function: "Add", Args: []any{2, 3}})
+	out, err := rt.App().Execute(context.Background(), capexecution.ExecutionRequest{Address: a, Function: "Add", Args: []any{int64(2), int64(3)}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if string(out.Data) != "5" || out.GasConsumed == 0 {
+	if string(out.Data) !=
+		encoded(t, int64(5)) ||
+		out.GasConsumed == 0 {
 		t.Fatalf("preset execution: %+v", out)
 	}
 }

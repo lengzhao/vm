@@ -87,7 +87,7 @@ func TestCustomDeterminismAndIndependentStore(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer rt.Stop(context.Background())
-	c, err := rt.App().Compile(context.Background(), "package main\nfunc Answer() int{return 7}")
+	c, err := rt.App().Compile(context.Background(), "package main\n\nfunc Answer() int64 { return 7 }\n")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,7 +107,8 @@ func TestCustomDeterminismAndIndependentStore(t *testing.T) {
 		t.Fatalf("lost policy contract: %+v", got)
 	}
 	out, err := rt.App().Execute(context.Background(), capexecution.ExecutionRequest{Address: a, Function: "Answer"})
-	if err != nil || string(out.Data) != "7" {
+	if err != nil || string(out.Data) !=
+		encoded(t, int64(7)) {
 		t.Fatalf("%+v %v", out, err)
 	}
 }

@@ -12,19 +12,53 @@ import (
 )
 
 const objectSource = `package main
+
 import (
 	"errors"
 
 	"github.com/lengzhao/vm/contractapi"
 )
-func Put(v string) error {return contractapi.DefaultObject().Set("value",[]byte(v))}
-func Read() (string,bool,error) {v,ok,err:=contractapi.DefaultObject().Get("value");return string(v),ok,err}
-func Remove() error {return contractapi.DefaultObject().Delete("value")}
-func Change(v string) (string,error) {o:=contractapi.DefaultObject();if err:=o.Set("value",[]byte(v));err!=nil{return "",err};b,_,err:=o.Get("value");contractapi.Log("Changed","value",string(b));return string(b),err}
-func Fail() error {if err:=Put("failed");err!=nil{return err};contractapi.Log("Failed");return errors.New("business failure")}
-func Panic() {Put("panic");contractapi.Log("Panicked");panic("failed")}
-func Burn() {Put("oog");contractapi.Log("Burned");for i:=0;i<10000;i++{}}
-func Spin() {Put("timeout");contractapi.Log("Spin");for {}}
+
+func Put(v string) error { return contractapi.DefaultObject().Set("value", []byte(v)) }
+func Read() (ReadResult, error) {
+	v, ok, err := contractapi.DefaultObject().Get("value")
+	return ReadResult{string(v), ok}, err
+}
+func Remove() error { return contractapi.DefaultObject().Delete("value") }
+func Change(v string) (string, error) {
+	o := contractapi.DefaultObject()
+	if err := o.Set("value", []byte(v)); err != nil {
+		return "", err
+	}
+	b, _, err := o.Get("value")
+	contractapi.Log("Changed", "value", string(b))
+	return string(b), err
+}
+func Fail() error {
+	if err := Put("failed"); err != nil {
+		return err
+	}
+	contractapi.Log("Failed")
+	return errors.New("business failure")
+}
+func Panic() { Put("panic"); contractapi.Log("Panicked"); panic("failed") }
+func Burn() {
+	Put("oog")
+	contractapi.Log("Burned")
+	for i := 0; i < 10000; i++ {
+	}
+}
+func Spin() {
+	Put("timeout")
+	contractapi.Log("Spin")
+	for {
+	}
+}
+
+type ReadResult struct {
+	Out0 string
+	Out1 bool
+}
 `
 
 func TestDefaultObjectEndToEndAndDryRun(t *testing.T) {
@@ -40,27 +74,31 @@ func TestDefaultObjectEndToEndAndDryRun(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	read := func(want string) {
+	read := func(want string, exists bool) {
 		t.Helper()
 		data, err := e.Execute(context.Background(), capexecution.ExecutionRequest{Address: address, Function: "Read"})
-		if err != nil || string(data.Data) != want {
+		if err != nil || string(data.Data) != encoded(t, struct {
+			Out0 string
+			Out1 bool
+		}{want, exists}) {
 			t.Fatalf("Read=%v %v want %s", data, err, want)
 		}
 	}
-	read(`["",false]`)
+	read("", false)
 	result, err := e.Execute(context.Background(), capexecution.ExecutionRequest{Address: address, Function: "Change", CallContext: &CallContext{ContractAddress: AddressPtr("spoofed")}, Args: []any{"stored"}})
-	if err != nil || len(result.Events) != 1 || string(result.Data) != `"stored"` {
+	if err != nil || len(result.Events) != 1 || string(result.Data) !=
+		encoded(t, "stored") {
 		t.Fatalf("result=%+v err=%v", result, err)
 	}
-	read(`["stored",true]`)
+	read("stored", true)
 	if _, err := e.EstimateGas(context.Background(), address, "Change", &EstimateOptions{DryRun: true, Args: []any{"dry"}}); err != nil {
 		t.Fatal(err)
 	}
-	read(`["stored",true]`)
+	read("stored", true)
 	if _, err := e.EstimateGas(context.Background(), address, "Change", &capexecution.EstimateOptions{DryRun: true, Args: []any{"native-dry"}}); err != nil {
 		t.Fatal(err)
 	}
-	read(`["stored",true]`)
+	read("stored", true)
 	for _, fn := range []string{"Fail", "Panic", "Burn"} {
 		out, err := e.Execute(context.Background(), capexecution.ExecutionRequest{Address: address, Function: fn})
 		if err == nil {
@@ -69,16 +107,16 @@ func TestDefaultObjectEndToEndAndDryRun(t *testing.T) {
 		if out != nil && (len(out.Events) != 0 || len(out.Data) != 0) {
 			t.Fatalf("%s published %+v", fn, out)
 		}
-		read(`["stored",true]`)
+		read("stored", true)
 	}
 	if _, err := e.Execute(context.Background(), capexecution.ExecutionRequest{Address: address, Function: "Put", Args: []any{""}}); err != nil {
 		t.Fatal(err)
 	}
-	read(`["",true]`)
+	read("", true)
 	if _, err := e.Execute(context.Background(), capexecution.ExecutionRequest{Address: address, Function: "Remove"}); err != nil {
 		t.Fatal(err)
 	}
-	read(`["",false]`)
+	read("", false)
 }
 func TestObjectIsolationAndCancellation(t *testing.T) {
 	e := testEngine(t, VMConfig{ContractStorageDir: t.TempDir(), EnableSecurityChecks: true, ExecutionTimeout: 5 * time.Second})
@@ -97,7 +135,11 @@ func TestObjectIsolationAndCancellation(t *testing.T) {
 	if _, err := e.Execute(context.Background(), capexecution.ExecutionRequest{Address: a, Function: "Put", Args: []any{"first"}}); err != nil {
 		t.Fatal(err)
 	}
-	if data, err := e.Execute(context.Background(), capexecution.ExecutionRequest{Address: b, Function: "Read"}); err != nil || string(data.Data) != `["",false]` {
+	if data, err := e.Execute(context.Background(), capexecution.ExecutionRequest{Address: b, Function: "Read"}); err != nil || string(data.Data) !=
+		encoded(t, struct {
+			Out0 string
+			Out1 bool
+		}{"", false}) {
 		t.Fatalf("cross-contract state: %v %v", data, err)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
@@ -105,7 +147,11 @@ func TestObjectIsolationAndCancellation(t *testing.T) {
 	if _, err := e.Execute(ctx, capexecution.ExecutionRequest{Address: a, Function: "Spin"}); err == nil {
 		t.Fatal("uncanceled spin")
 	}
-	if data, err := e.Execute(context.Background(), capexecution.ExecutionRequest{Address: a, Function: "Read"}); err != nil || string(data.Data) != `["first",true]` {
+	if data, err := e.Execute(context.Background(), capexecution.ExecutionRequest{Address: a, Function: "Read"}); err != nil || string(data.Data) !=
+		encoded(t, struct {
+			Out0 string
+			Out1 bool
+		}{"first", true}) {
 		t.Fatalf("canceled call committed: %v %v", data, err)
 	}
 }

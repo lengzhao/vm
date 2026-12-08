@@ -8,7 +8,6 @@ import (
 
 	"bytes"
 	"encoding/json"
-	"strings"
 	"testing"
 )
 
@@ -67,7 +66,7 @@ func TestDeterministicModeCannotDisableReview(t *testing.T) {
 }
 
 func TestDeterministicReplay(t *testing.T) {
-	e := testEngine(t, VMConfig{RequireDeterminism: true, EnableGasMetering: true, MaxGasLimit: 100, ContractStorageDir: t.TempDir()})
+	e := testEngine(t, VMConfig{RequireDeterminism: true, EnableGasMetering: true, MaxGasLimit: 10000, ContractStorageDir: t.TempDir()})
 	c, err := e.Compile(context.Background(), `package main;import api "github.com/lengzhao/vm/contractapi";func F(n uint64) uint64{api.Log("E","height",api.BlockHeight(),"time",api.BlockTime());return api.BlockTime()+n}`)
 	if err != nil {
 		t.Fatal(err)
@@ -94,7 +93,7 @@ func TestDeterministicReplay(t *testing.T) {
 		if !bytes.Equal(first.Data, next.Data) || !bytes.Equal(firstEvents, nextEvents) || first.GasConsumed != next.GasConsumed {
 			t.Fatal("replay changed result, events or gas")
 		}
-		if len(next.Events) != 1 || !strings.Contains(string(next.Data), "1241") {
+		if len(next.Events) != 1 || string(next.Data) != encoded(t, uint64(1241)) {
 			t.Fatalf("bad replay: %+v", next)
 		}
 	}
@@ -103,7 +102,10 @@ func TestDeterministicReplay(t *testing.T) {
 func TestDeterministicModeRejectsDevelopmentArtifacts(t *testing.T) {
 	dir := t.TempDir()
 	dev := testEngine(t, VMConfig{EnableSecurityChecks: true, ContractStorageDir: dir})
-	c, err := dev.Compile(context.Background(), `package main;func F() int{return 1}`)
+	c, err := dev.Compile(context.Background(), `package main
+
+func F() int64 { return 1 }
+`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -128,7 +130,10 @@ func TestDeterministicModeRejectsDevelopmentArtifacts(t *testing.T) {
 
 func TestDeterministicArtifactPolicyPersistsAndSeparatesCache(t *testing.T) {
 	dir := t.TempDir()
-	src := `package main;func F() int{return 1}`
+	src := `package main
+
+func F() int64 { return 1 }
+`
 	dev, err := testCompiler(dir, true).Compile(context.Background(), src)
 	if err != nil {
 		t.Fatal(err)
@@ -187,7 +192,8 @@ func TestDeterministicBuildUsesNativeTarget(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if string(r.Data) != "7" {
+	if string(r.Data) !=
+		encoded(t, int64(7)) {
 		t.Fatalf("bad result %v", r)
 	}
 }

@@ -20,7 +20,7 @@ type processResponse struct {
 	Version int                   `json:"version"`
 	Code    capprotocol.ErrorCode `json:"code"`
 	OK      *bool                 `json:"ok"`
-	Result  interface{}           `json:"result"`
+	Result  *capprotocol.Value    `json:"result"`
 	Error   string                `json:"error"`
 	Gas     *uint64               `json:"gas"`
 	Events  []caphost.Event       `json:"events"`
@@ -66,6 +66,12 @@ func (s *Session) Result(runErr error) (*caprunner.CallResult, error) {
 	if s.stdout.err != nil {
 		return result, s.stdout.err
 	}
+	var header struct {
+		Version int `json:"version"`
+	}
+	if e := json.Unmarshal(s.stdout.resultBytes(), &header); e == nil && header.Version != capprotocol.ProtocolVersion {
+		return result, executionError(capprotocol.CodeUnsupportedVersion, "unsupported response protocol; recompile and deploy", nil)
+	}
 	var resp processResponse
 	decoder := json.NewDecoder(bytes.NewReader(s.stdout.resultBytes()))
 	decoder.UseNumber()
@@ -96,7 +102,7 @@ func (s *Session) Result(runErr error) (*caprunner.CallResult, error) {
 		return result, executionError(capprotocol.CodeInvalidResponse, "final gas is below host calls", nil)
 	}
 	result.GasConsumed = *resp.Gas
-	result.RawResult = resp.Result
+
 	result.Events = resp.Events
 	if !*resp.OK {
 		return result, executionError(resp.Code, resp.Error, runErr)
@@ -104,11 +110,14 @@ func (s *Session) Result(runErr error) (*caprunner.CallResult, error) {
 	if runErr != nil {
 		return result, executionError(capprotocol.CodeProcessFailure, "contract process failed: "+runErr.Error(), runErr)
 	}
-	data, err := json.Marshal(resp.Result)
-	result.Data = data
-	if err != nil {
-		return result, executionError(capprotocol.CodeInvalidResponse, "cannot encode response result", err)
+	if resp.Result == nil {
+		return result, executionError(capprotocol.CodeInvalidResponse, "missing binary result", nil)
 	}
+	if err := capprotocol.ValidateValue(*resp.Result); err != nil {
+		return result, executionError(capprotocol.CodeInvalidResponse, err.Error(), err)
+	}
+	result.Data = resp.Result.Data
+	result.Type = resp.Result.Type
 	return result, nil
 }
 func Environment(ctx context.Context) []string {
@@ -178,7 +187,7 @@ func executionError(code capprotocol.ErrorCode, message string, cause error) err
 
 func remoteErrorCode(code capprotocol.ErrorCode) bool {
 	switch code {
-	case capcall.CodeCallFailure, capprotocol.CodeInvalidRequest, capprotocol.CodeInvalidArguments, capprotocol.CodeUnknownFunction, capprotocol.CodeContractError, capprotocol.CodeContractPanic, capprotocol.CodeGasLimitExceeded, capprotocol.CodeUnsupportedVersion, capprotocol.CodeInvalidResult:
+	case capprotocol.CodeUnsupportedType, capprotocol.CodeInvalidEncoding, capprotocol.CodeCodecLimitExceeded, capcall.CodeCallFailure, capprotocol.CodeInvalidRequest, capprotocol.CodeInvalidArguments, capprotocol.CodeUnknownFunction, capprotocol.CodeContractError, capprotocol.CodeContractPanic, capprotocol.CodeGasLimitExceeded, capprotocol.CodeUnsupportedVersion, capprotocol.CodeInvalidResult:
 		return true
 	}
 	return false
@@ -202,14 +211,15 @@ func EncodeRequest(ctx context.Context, req caprunner.CallRequest) ([]byte, erro
 	if req.Function == "" {
 		return nil, executionError(capprotocol.CodeInvalidRequest, "function name cannot be empty", nil)
 	}
-	if req.Args == nil {
-		req.Args = []interface{}{}
+	values, err := capprotocol.EncodeValues(req.Args, nil)
+	if err != nil {
+		return nil, executionError(capprotocol.CodeInvalidArguments, err.Error(), err)
 	}
 	payload, err := json.Marshal(struct {
-		Version  int           `json:"version"`
-		Function string        `json:"function"`
-		Args     []interface{} `json:"args"`
-	}{capprotocol.ProtocolVersion, req.Function, req.Args})
+		Version  int                 `json:"version"`
+		Function string              `json:"function"`
+		Args     []capprotocol.Value `json:"args"`
+	}{capprotocol.ProtocolVersion, req.Function, values})
 	if err != nil {
 		return nil, executionError(capprotocol.CodeInvalidRequest, "failed to marshal request: "+err.Error(), err)
 	}

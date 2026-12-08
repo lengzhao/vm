@@ -208,7 +208,7 @@ func transactionFailure(err error) bool {
 	}
 	if e, ok := err.(*capprotocol.ExecutionError); ok {
 		switch e.Code {
-		case capobjects.CodeObjectFailure, capprotocol.CodeInvalidRequest, capprotocol.CodeInvalidArguments, capprotocol.CodeUnknownFunction,
+		case capprotocol.CodeUnsupportedType, capprotocol.CodeInvalidEncoding, capprotocol.CodeCodecLimitExceeded, capobjects.CodeObjectFailure, capprotocol.CodeInvalidRequest, capprotocol.CodeInvalidArguments, capprotocol.CodeUnknownFunction,
 			capprotocol.CodeContractError, capprotocol.CodeContractPanic, capprotocol.CodeGasLimitExceeded,
 			capprotocol.CodeInvalidResult, capcall.CodeCallDepth, capcall.CodeReentrancy:
 			return !fatalCause(e.Cause)

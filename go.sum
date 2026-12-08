@@ -1,5 +1,7 @@
 github.com/davecgh/go-spew v1.1.1 h1:vj9j/u1bqnvCEfJOwUhtlOARqs3+rkHYY13jYWTU97c=
 github.com/davecgh/go-spew v1.1.1/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
+github.com/lengzhao/binary v0.4.0 h1:JoDVLx7H77joDIpHIrGVNIA9TtIb+4IlItcRlLVN1tg=
+github.com/lengzhao/binary v0.4.0/go.mod h1:PtYgrp/quYUK7qgga6HKoSexkPMXsmMuGJdoAH/5NSY=
 github.com/lengzhao/pluginkit v0.1.6 h1:Iqz5k6FP7PsL/dD/FFoPQMDmjwTwrnfdyD2Mdi3MWkY=
 github.com/lengzhao/pluginkit v0.1.6/go.mod h1:S5MLIgPYaRcG9zw1jRqF2RxTZwrE2DUC0rLWslk1Wm4=
 github.com/pmezard/go-difflib v1.0.0 h1:4DBwDE0NGyQoBHbLQYPwSUPoCMWR5BEzIk/f1lZbAQM=

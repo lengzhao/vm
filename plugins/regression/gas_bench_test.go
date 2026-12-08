@@ -25,13 +25,13 @@ func benchEngine(b *testing.B) capapp.App {
 
 func BenchmarkExecuteAdd(b *testing.B) {
 	engine := benchEngine(b)
-	source := `
-package main
+	source := `package main
 
-func Add(a, b int) int {
+func Add(a, b int64) int64 {
 	return a + b
 }
 `
+
 	compiled, err := engine.Compile(context.Background(), source)
 	if err != nil {
 		b.Fatalf("compile: %v", err)
@@ -46,7 +46,7 @@ func Add(a, b int) int {
 
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		if _, err := engine.Execute(context.Background(), capexecution.ExecutionRequest{Address: address, Function: "Add", Args: []any{10, 20}}); err != nil {
+		if _, err := engine.Execute(context.Background(), capexecution.ExecutionRequest{Address: address, Function: "Add", Args: []any{int64(10), int64(20)}}); err != nil {
 			b.Fatalf("execute: %v", err)
 		}
 	}
@@ -54,10 +54,9 @@ func Add(a, b int) int {
 
 func BenchmarkExecuteLoop(b *testing.B) {
 	engine := benchEngine(b)
-	source := `
-package main
+	source := `package main
 
-func Loop() int {
+func Loop() int64 {
 	sum := 0
 	for i := 0; i < 100; i++ {
 		sum = sum + i
@@ -65,6 +64,7 @@ func Loop() int {
 	return sum
 }
 `
+
 	compiled, err := engine.Compile(context.Background(), source)
 	if err != nil {
 		b.Fatalf("compile: %v", err)

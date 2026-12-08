@@ -1,6 +1,7 @@
 package regression
 
 import (
+	binary "github.com/lengzhao/binary"
 	capdeployment "github.com/lengzhao/vm/cap/deployment"
 	capexecution "github.com/lengzhao/vm/cap/execution"
 	"github.com/lengzhao/vm/plugins/policy"
@@ -39,7 +40,7 @@ func TestContractRuntimeSymbolsRejected(t *testing.T) {
 
 func TestRunnerPreservesLargeNumbers(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "contract")
-	payload := `{"version":3,"ok":true,"result":{"n":18446744073709551615},"gas":11,"events":[{"Name":"E","Fields":{"n":9007199254740993}}]}`
+	payload := `{"version":4,"ok":true,"result":{"type":{"kind":"struct","fields":[{"name":"N","type":{"kind":"uint64"}}]},"data":"//////////8="},"gas":11,"events":[{"Name":"E","Fields":{"n":9007199254740993}}]}`
 	if err := os.WriteFile(p, []byte("#!/bin/sh\nprintf '%s' '"+payload+"'\n"), 0755); err != nil {
 		t.Fatal(err)
 	}
@@ -47,7 +48,7 @@ func TestRunnerPreservesLargeNumbers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if string(r.Data) != `{"n":18446744073709551615}` {
+	if string(r.Data) != encoded(t, struct{ N uint64 }{18446744073709551615}) {
 		t.Fatalf("precision lost: %s", r.Data)
 	}
 	b, _ := json.Marshal(r.Events)
@@ -79,7 +80,10 @@ func (f runnerFunc) Run(c context.Context, k *Artifact, r CallRequest) (*CallRes
 func TestConcurrentCallsHaveIndependentGas(t *testing.T) {
 	config := VMConfig{EnableGasMetering: true, MaxGasLimit: 20, ContractStorageDir: t.TempDir()}
 	e := testEngine(t, config)
-	c := compileTestContract(t, t.TempDir(), `package main;func F() int{return 1}`)
+	c := compileTestContract(t, t.TempDir(), `package main
+
+func F() int64 { return 1 }
+`)
 	a, err := e.Deploy(context.Background(), capdeployment.DeploymentRequest{Artifact: c, Input: capdeployment.DeploymentInput{ChainID: "regression",
 		Sender: "test"}},
 	)
@@ -91,7 +95,7 @@ func TestConcurrentCallsHaveIndependentGas(t *testing.T) {
 	e = testEngineWithRunner(t, config, runnerFunc(func(context.Context, *Artifact, CallRequest) (*CallResult, error) {
 		arrived <- struct{}{}
 		<-release
-		return &CallResult{Data: []byte("1"), GasConsumed: 11}, nil
+		return &CallResult{Data: []byte{1, 0, 0, 0, 0, 0, 0, 0}, Type: binary.Schema{Kind: "int64"}, GasConsumed: 11}, nil
 	}))
 	errs := make(chan error, 2)
 	for i := 0; i < 2; i++ {
@@ -111,9 +115,12 @@ func TestConcurrentCallsHaveIndependentGas(t *testing.T) {
 }
 
 func TestCallContextIsNotModified(t *testing.T) {
-	config := VMConfig{EnableGasMetering: true, MaxGasLimit: 20, ContractStorageDir: t.TempDir()}
+	config := VMConfig{EnableGasMetering: true, MaxGasLimit: 1000, ContractStorageDir: t.TempDir()}
 	e := testEngine(t, config)
-	c := compileTestContract(t, t.TempDir(), `package main;func F() int{return 1}`)
+	c := compileTestContract(t, t.TempDir(), `package main
+
+func F() int64 { return 1 }
+`)
 	a, err := e.Deploy(context.Background(), capdeployment.DeploymentRequest{Artifact: c, Input: capdeployment.DeploymentInput{ChainID: "regression",
 		Sender: "test"}},
 	)
@@ -131,7 +138,7 @@ func TestCallContextIsNotModified(t *testing.T) {
 
 func TestRunnerRejectsMultipleResponses(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "contract")
-	os.WriteFile(p, []byte("#!/bin/sh\necho '{\"version\":3,\"ok\":true,\"result\":1} {\"ok\":true,\"result\":2}'\n"), 0755)
+	os.WriteFile(p, []byte("#!/bin/sh\necho '{\"version\":4,\"ok\":true,\"result\":1} {\"ok\":true,\"result\":2}'\n"), 0755)
 	_, err := NewProcessRunner(5*time.Second).Run(context.Background(), sealedTestArtifact(t, &Artifact{ProtocolVersion: ProtocolVersion, ExecutablePath: p}), CallRequest{Function: "F"})
 	if err == nil {
 		t.Fatal("multiple responses accepted")
@@ -163,7 +170,10 @@ func TestCompilerReturnsAbsolutePathForRelativeStorage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := compileTestContract(t, relative, `package main;func F() int{return 1}`)
+	c := compileTestContract(t, relative, `package main
+
+func F() int64 { return 1 }
+`)
 	if !filepath.IsAbs(c.ExecutablePath) {
 		t.Fatalf("relative executable path: %s", c.ExecutablePath)
 	}
@@ -171,7 +181,8 @@ func TestCompilerReturnsAbsolutePathForRelativeStorage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if string(r.Data) != "1" {
+	if string(r.Data) !=
+		encoded(t, int64(1)) {
 		t.Fatal(string(r.Data))
 	}
 }
@@ -192,7 +203,10 @@ func TestConcurrentCompilationPublishesCompleteArtifact(t *testing.T) {
 	for i := 0; i < 4; i++ {
 		go func() {
 			<-start
-			k, err := c.Compile(context.Background(), `package main;func F() int{return 123}`)
+			k, err := c.Compile(context.Background(), `package main
+
+func F() int64 { return 123 }
+`)
 			if err == nil {
 				if k.Manifest == nil || k.ManifestSHA256 == "" {
 					done <- fmt.Errorf("incomplete published manifest")
@@ -227,7 +241,10 @@ func TestCompilerBuildTimeout(t *testing.T) {
 	t.Setenv("PATH", dir)
 	c := compilerWithTimeout(t.TempDir(), 50*time.Millisecond)
 	begin := time.Now()
-	_, err := c.Compile(context.Background(), `package main;func F() int{return 1}`)
+	_, err := c.Compile(context.Background(), `package main
+
+func F() int64 { return 1 }
+`)
 	if err == nil || !strings.Contains(err.Error(), "deadline") {
 		t.Fatalf("expected build deadline, got %v", err)
 	}
@@ -240,10 +257,13 @@ func TestEngineRunnerInjection(t *testing.T) {
 	called := false
 	runner := runnerFunc(func(context.Context, *Artifact, CallRequest) (*CallResult, error) {
 		called = true
-		return &CallResult{Data: []byte("99"), GasConsumed: 11}, nil
+		return &CallResult{Data: []byte{99, 0, 0, 0, 0, 0, 0, 0}, Type: binary.Schema{Kind: "int64"}, GasConsumed: 11}, nil
 	})
 	e := testEngineWithRunner(t, VMConfig{ContractStorageDir: t.TempDir()}, runner)
-	c := compileTestContract(t, t.TempDir(), `package main;func F() int{return 1}`)
+	c := compileTestContract(t, t.TempDir(), `package main
+
+func F() int64 { return 1 }
+`)
 	a, err := e.Deploy(context.Background(), capdeployment.DeploymentRequest{Artifact: c, Input: capdeployment.DeploymentInput{ChainID: "regression",
 		Sender: "test"}},
 	)
@@ -254,7 +274,8 @@ func TestEngineRunnerInjection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !called || string(r.Data) != "99" {
+	if !called || string(r.Data) !=
+		encoded(t, int64(99)) {
 		t.Fatal("injected runner was not used")
 	}
 }
@@ -307,7 +328,7 @@ func TestCallContextPointersAreIsolated(t *testing.T) {
 		snapshot, _ := CallContextFrom(ctx)
 		*snapshot.GasLimit = 0
 		*snapshot.Sender = "bob"
-		return &CallResult{}, nil
+		return &CallResult{Type: binary.Schema{Kind: "unit"}}, nil
 	}))
 	if _, err := e.Execute(context.Background(), capexecution.ExecutionRequest{Address: a, Function: "F", CallContext: cc}); err != nil {
 		t.Fatal(err)
@@ -331,7 +352,12 @@ func TestRunnerDeadlineBoundsInheritedPipes(t *testing.T) {
 }
 
 func TestRuntimePolicyAllowsLocalAliasShadow(t *testing.T) {
-	code := `package main;import api "github.com/lengzhao/vm/contractapi";func F() int {api.BlockHeight();api:=struct{Value int}{1};return api.Value}`
+	code := `package main
+
+import api "github.com/lengzhao/vm/contractapi"
+
+func F() int64 { api.BlockHeight(); api := struct{ Value int64 }{1}; return api.Value }
+`
 	if err := NewSecurityReviewer().Review(code); err != nil {
 		t.Fatalf("local shadow rejected: %v", err)
 	}
@@ -352,7 +378,7 @@ func TestCallGasLimitCannotRaiseEngineCeiling(t *testing.T) {
 		if cc.GasLimit == nil || *cc.GasLimit != 20 {
 			t.Errorf("engine ceiling not enforced: %+v", cc.GasLimit)
 		}
-		return &CallResult{GasConsumed: 11}, nil
+		return &CallResult{GasConsumed: 11, Type: binary.Schema{Kind: "unit"}}, nil
 	}))
 	for _, limit := range []uint64{0, 100} {
 		if _, err := e.Execute(context.Background(), capexecution.ExecutionRequest{Address: a, Function: "F", CallContext: &CallContext{GasLimit: &limit}}); err != nil {
@@ -372,7 +398,7 @@ func TestCallGasLimitUsedByHostValidation(t *testing.T) {
 		t.Fatal(err)
 	}
 	e = testEngineWithRunner(t, config, runnerFunc(func(context.Context, *Artifact, CallRequest) (*CallResult, error) {
-		return &CallResult{GasConsumed: 11}, nil
+		return &CallResult{GasConsumed: 11, Type: binary.Schema{Kind: "unit"}}, nil
 	}))
 	if _, err := e.Execute(context.Background(), capexecution.ExecutionRequest{Address: a, Function: "F", CallContext: &CallContext{GasLimit: Uint64Ptr(5)}}); err == nil {
 		t.Fatal("call-specific ceiling ignored by host")

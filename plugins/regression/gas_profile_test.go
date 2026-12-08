@@ -5,21 +5,27 @@ import (
 )
 
 func TestBuildGasProfile_Info(t *testing.T) {
-	src := `
-package main
+	src := `package main
+
 import "github.com/lengzhao/vm/contractapi"
-func Info() (uint64, string) {
+
+func Info() InfoResult {
 	h := contractapi.BlockHeight()
 	s := contractapi.Sender()
 	contractapi.Log("InfoCalled", "sender", s)
-	return h, s
+	return InfoResult{h, s}
+}
+
+type InfoResult struct {
+	Out0 uint64
+	Out1 string
 }
 `
 	p, err := BuildGasProfile(src)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p.Version != 1 || p.EntryGas != 10 {
+	if p.Version != 2 || p.EntryGas != 10 {
 		t.Fatalf("version=%d entry_gas=%d", p.Version, p.EntryGas)
 	}
 	f := p.Functions["Info"]
@@ -32,9 +38,9 @@ func Info() (uint64, string) {
 }
 
 func TestBuildGasProfile_Loop(t *testing.T) {
-	src := `
-package main
-func Sum(n int) int {
+	src := `package main
+
+func Sum(n int64) int64 {
 	s := 0
 	for i := 0; i < n; i++ {
 		s += i
@@ -53,10 +59,10 @@ func Sum(n int) int {
 }
 
 func TestBuildGasProfile_HelperCall(t *testing.T) {
-	src := `
-package main
-func helper(x int) int { return x + 1 }
-func Add(a, b int) int {
+	src := `package main
+
+func helper(x int64) int64 { return x + 1 }
+func Add(a, b int64) int64 {
 	return helper(a) + b
 }
 `
@@ -75,7 +81,7 @@ func Add(a, b int) int {
 
 func TestEstimateFromProfile(t *testing.T) {
 	p := &GasProfile{
-		Version:  1,
+		Version:  2,
 		EntryGas: 10,
 		Functions: map[string]FunctionGasProfile{
 			"Info": {

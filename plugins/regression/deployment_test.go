@@ -17,7 +17,7 @@ import (
 
 func TestLocalDeploymentIsDeterministicAndIdempotent(t *testing.T) {
 	e := testEngine(t, VMConfig{ContractStorageDir: t.TempDir()})
-	c, err := e.Compile(context.Background(), "package main;func F()int{return 7}")
+	c, err := e.Compile(context.Background(), "package main\n\nfunc F() int64 { return 7 }\n")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -41,7 +41,7 @@ func TestLocalDeploymentIsDeterministicAndIdempotent(t *testing.T) {
 }
 
 func TestExplicitDeploymentPredictsAddressAcrossStores(t *testing.T) {
-	source := compileTestContract(t, t.TempDir(), "package main;func F()int{return 7}")
+	source := compileTestContract(t, t.TempDir(), "package main\n\nfunc F() int64 { return 7 }\n")
 	originalPath := source.ExecutablePath
 	input := capdeployment.DeploymentInput{ChainID: "chain-A", Sender: "alice", Nonce: 42, Salt: [32]byte{7}}
 	predicted, err := deployment.DeriveAddress(input, source.ManifestSHA256)
@@ -68,7 +68,8 @@ func TestExplicitDeploymentPredictsAddressAcrossStores(t *testing.T) {
 			t.Fatal("deployment input lost")
 		}
 		result, err := engine.Execute(context.Background(), capexecution.ExecutionRequest{Address: address, Function: "F"})
-		if err != nil || string(result.Data) != "7" {
+		if err != nil || string(result.Data) !=
+			encoded(t, int64(7)) {
 			t.Fatalf("deployed artifact did not run: %v %v", result, err)
 		}
 	}
@@ -78,7 +79,7 @@ func TestDeploymentRecordTamperingRejected(t *testing.T) {
 		t.Run(target, func(t *testing.T) {
 			dir := t.TempDir()
 			engine := testEngine(t, VMConfig{ContractStorageDir: dir})
-			c, err := engine.Compile(context.Background(), "package main;func F()int{return 7}")
+			c, err := engine.Compile(context.Background(), "package main\n\nfunc F() int64 { return 7 }\n")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -130,7 +131,7 @@ func TestDeploymentRecordTamperingRejected(t *testing.T) {
 func TestCanceledExplicitDeploymentHasNoRecord(t *testing.T) {
 	dir := t.TempDir()
 	engine := testEngine(t, VMConfig{ContractStorageDir: dir})
-	c := compileTestContract(t, t.TempDir(), "package main;func F()int{return 7}")
+	c := compileTestContract(t, t.TempDir(), "package main\n\nfunc F() int64 { return 7 }\n")
 	input := capdeployment.DeploymentInput{ChainID: "chain", Sender: "alice"}
 	expected, err := deployment.DeriveAddress(input, c.ManifestSHA256)
 	if err != nil {

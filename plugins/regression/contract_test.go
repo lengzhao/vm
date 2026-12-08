@@ -15,13 +15,13 @@ func TestDeployRealArtifactAndExecute(t *testing.T) {
 	storeDir := t.TempDir()
 
 	compiler := testCompiler(buildDir, true)
-	compiled, err := compiler.Compile(context.Background(), `
-package main
+	compiled, err := compiler.Compile(context.Background(), `package main
 
-func Add(a, b int) int {
+func Add(a, b int64) int64 {
 	return a + b
 }
-`)
+`,
+	)
 	if err != nil {
 		t.Fatalf("compile failed: %v", err)
 	}
@@ -54,12 +54,13 @@ func Add(a, b int) int {
 	runner := NewProcessRunner(5 * time.Second)
 	result, err := runner.Run(context.Background(), loaded.Artifact, CallRequest{
 		Function: "Add",
-		Args:     []interface{}{2, 5},
+		Args:     []interface{}{int64(2), int64(5)},
 	})
 	if err != nil {
 		t.Fatalf("execute after deploy failed: %v", err)
 	}
-	if string(result.Data) != "7" {
+	if string(result.Data) !=
+		encoded(t, int64(7)) {
 		t.Fatalf("expected 7, got %s", string(result.Data))
 	}
 }
@@ -68,12 +69,11 @@ func TestDeployPersistsGasProfile(t *testing.T) {
 	buildDir := t.TempDir()
 	storeDir := t.TempDir()
 
-	source := `
-package main
+	source := `package main
 
 import "github.com/lengzhao/vm/contractapi"
 
-func Add(a, b int) int {
+func Add(a, b int64) int64 {
 	return a + b
 }
 
@@ -82,6 +82,7 @@ func Info() string {
 	return "ok"
 }
 `
+
 	compiler := testCompiler(buildDir, true)
 	compiled, err := compiler.Compile(context.Background(), source)
 	if err != nil {
@@ -128,13 +129,13 @@ func TestCompileUsesCacheStillBuildsGasProfile(t *testing.T) {
 	buildDir := t.TempDir()
 	compiler := testCompiler(buildDir, true)
 
-	source := `
-package main
+	source := `package main
 
-func Add(a, b int) int {
+func Add(a, b int64) int64 {
 	return a + b
 }
 `
+
 	first, err := compiler.Compile(context.Background(), source)
 	if err != nil {
 		t.Fatalf("first compile: %v", err)

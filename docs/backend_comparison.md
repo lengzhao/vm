@@ -4,7 +4,7 @@
 
 当前需要执行不可信原生 Go 合约并设置 OS 资源配额时，推荐选择 D1 Docker 编译 + `runner/docker` 配置。WASI/wazero 保留为独立可选插件，适合探索纯 Go 嵌入、明确授权的 WASI 能力边界及跨平台产物；当前每帧重新 JIT 的原型不替换默认后端。ProcessRunner 继续用于可信代码的开发和测试。推荐仅针对当前实现与本机证据，不代表完成生产链的来源认证、持久化或共识验证。
 
-编译器、Runner 和产物校验均由 PluginKit 配置选择，不由 Engine 自动挑选。已实现 `compiler/go`、`compiler/wasip1`，以及 `runner/process`、`runner/docker`、`runner/wazero`。TinyGo、Wasmtime 可作为未来的独立插件，不强制绑定任何一组厂商实现。
+编译器、Runner 和产物校验均由 PluginKit 配置选择，不由 Engine 自动挑选。已实现 `compiler/go`、`compiler/wasip1`，以及 `runner/process`、`runner/docker`、`runner/wazero`。TinyGo 已提供独立 `builder/tinygo`（见 [配置与验收](tinygo.md)）；Wasmtime 可作为未来的独立插件，不强制绑定任何一组厂商实现。
 
 ## 实测方法
 

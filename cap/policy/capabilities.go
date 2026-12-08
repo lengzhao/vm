@@ -28,3 +28,6 @@ func GuaranteesOf(policy SourcePolicy) capartifact.PolicyGuarantees {
 type ArtifactValidator interface {
 	ValidateArtifact(context.Context, *capartifact.Artifact) error
 }
+
+// IntegerModel declares the platform integer width assumed by a source policy.
+type IntegerModel interface{ IntegerBits() int }

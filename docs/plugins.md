@@ -5,7 +5,7 @@
 | 插件 | 职责 | 主要依赖 |
 | --- | --- | --- |
 | frontend/go | 策略、ABI、Gas 画像/插桩和入口 | policy、abi、injector、profiler |
-| builder/local、builder/docker | 工具链探测和构建 | 无 |
+| builder/local、builder/docker、builder/tinygo | 工具链探测和构建 | 无 |
 | compiler/go、compiler/wasip1 | 编译流水线、缓存和清单 | frontend、builder，均必需 |
 | policy/go、policy/artifact | 源码规则、代码接受规则 | reviewer、policy |
 | deployment/validator | 部署地址和代码绑定校验 | 无 |
@@ -60,3 +60,5 @@ git diff --check
 ```
 
 本轮验证状态见 [TODO](../todo.md)。真实容器验收需显式环境；普通测试跳过容器不证明沙箱有效。完整性摘要不是来源认证，Process Runner 不提供不可信代码隔离。
+
+`builder/tinygo` 配置和真实验收命令见 [TinyGo](tinygo.md)，复用 WASI 编译及执行图。

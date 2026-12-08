@@ -32,7 +32,7 @@ func (*depsStub) Deploy(ctx context.Context, _ capdeployment.DeploymentRequest) 
 }
 func (d *depsStub) Get(ctx context.Context, address string) (*capcontract.Contract, error) {
 	d.loads++
-	return &capcontract.Contract{Address: address, Artifact: &capartifact.Artifact{}}, ctx.Err()
+	return &capcontract.Contract{Address: address, Artifact: &capartifact.Artifact{ABI: &abi.ABI{Version: abi.SchemaVersion, Functions: []abi.Function{{Name: "F", Outputs: []abi.Parameter{{Type: "int64"}}}}}}}, ctx.Err()
 }
 func (d *depsStub) Run(ctx context.Context, _ *capartifact.Artifact, _ caprunner.CallRequest) (*caprunner.CallResult, error) {
 	return d.run(ctx)

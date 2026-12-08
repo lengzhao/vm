@@ -31,3 +31,16 @@ func (o Object) Delete(key string) error              { return o.object.Delete(k
 func (o Object) Owner() (string, error)               { return o.object.Owner() }
 func (o Object) Transfer(owner string) error          { return o.object.Transfer(owner) }
 func (o Object) Destroy() error                       { return o.object.Destroy() }
+
+// Encode and Decode use the pinned deterministic binary format.
+func Encode[T any](value T) ([]byte, error) { return contractruntime.Encode(value) }
+func Decode[T any](data []byte) (T, error)  { return contractruntime.Decode[T](data) }
+func GetAs[T any](object Object, key string) (T, bool, error) {
+	return contractruntime.GetAs[T](object.object, key)
+}
+func SetAs[T any](object Object, key string, value T) error {
+	return contractruntime.SetAs(object.object, key, value)
+}
+func CallAs[T any](address, function string, args ...any) (T, error) {
+	return contractruntime.CallAs[T](address, function, args...)
+}

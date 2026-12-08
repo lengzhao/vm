@@ -9,6 +9,7 @@ type Target struct{ OS, Arch string }
 
 // Toolchain is one probed, pinned build environment; actual identity participates in the artifact.
 type Toolchain struct {
+	IntegerBits                                        int
 	GOOS, GOARCH, Image, BinarySHA256, Binary, Version string
 	CGOEnabled                                         bool
 	Recipe                                             string

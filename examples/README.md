@@ -36,7 +36,7 @@ go run ./examples/contracts -scenario counter -directory /tmp/vm-counter-demo
 
 默认使用本地 Go 构建 + Process Runner。`-backend wasi` 切换编译目标、Runner 与产物验证目标，不改变合约业务逻辑。默认产物目录为自动清理的临时目录；`-directory` 指定的目录不会自动删除。每个场景使用独立 VM、内存状态和显式 Sender，运行可重复。
 
-输出中的 `values` 是合约返回的原始 JSON 文本，因此字符串值显示为带引号的 JSON 字符串。`expectedFailures` 表示示例主动验证的预期拒绝，并非命令运行失败；不符合预期时命令以非零退出。`estimatedGas` 来自实际 DryRun，`gasConsumed` 是 OOG 调用保留的诊断消耗，不是价格或费用。
+合约返回值为 binary 字节；示例宿主按声明类型严格解码，再将 `values` 展示为 JSON 文本，结构体显示为对象，字符串显示为带引号的 JSON 字符串。`expectedFailures` 表示示例主动验证的预期拒绝，并非命令运行失败；不符合预期时命令以非零退出。`estimatedGas` 来自实际 DryRun，`gasConsumed` 是 OOG 调用保留的诊断消耗，不是价格或费用。
 
 现有入口也已分工，不再重复 Add：
 
