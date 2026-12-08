@@ -16,7 +16,7 @@
 - `abi_sha256` / `gas_profile_sha256`：ABI、GasProfile 的规范 JSON 摘要；没有画像时摘要输入为 JSON `null`。
 - `metadata_sha256`：以下对象的规范 JSON 摘要，字段顺序依次为 `source_hash`、`source_policy`、`guarantees`、`protocol_version`，值来自 Artifact。
 
-摘要均为完整、小写的 SHA-256 十六进制字符串。规范 JSON 是 Go `encoding/json.Marshal` 对相应 cap 与 abi 类型的输出，不带缩进；map 键按该编码器排序。`ManifestSHA256` 是整个 Manifest 的同种规范 JSON 摘要。`runtime_sha256` 的输入是 `plugins/contractruntime.SourceFiles()` 返回的路径到源码 map 的规范 JSON 编码（包含 SDK、控制器、Gas、Object、Call 与 cap/protocol 的协议/费用源码）。
+摘要均为完整、小写的 SHA-256 十六进制字符串。规范 JSON 是 Go `encoding/json.Marshal` 对相应 cap 与 abi 类型的输出，不带缩进；map 键按该编码器排序。`ManifestSHA256` 是整个 Manifest 的同种规范 JSON 摘要。`runtime_sha256` 的输入是 `plugins/contractruntime.SourceFiles()` 返回的路径到源码 map 的规范 JSON 编码（包含 SDK、控制器、Gas、Object、Call 、cap/protocol 的协议/费用源码，以及正式 binary 依赖导出的源码、许可证和模块声明）。
 
 `SourceHash` 为历史命名，继续表示构建缓存身份，现在使用完整的 64 字符十六进制摘要；原始源码摘要应读取 `Manifest.Build.SourceSHA256`。部署地址、路径和时间不参与编译内容摘要；B4 的版本化地址规则及部署身份绑定见 [确定性部署](deployment.md)。
 

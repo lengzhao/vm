@@ -1,5 +1,7 @@
 package protocol
 
+import binary "github.com/lengzhao/binary"
+
 type Event struct {
 	Name   string         `json:"name"`
 	Fields map[string]any `json:"fields"`
@@ -25,17 +27,18 @@ type ObjectResponse struct {
 }
 
 type CrossCallRequest struct {
-	Version  int     `json:"version"`
-	Type     string  `json:"type"`
-	Address  string  `json:"address"`
-	Function string  `json:"function"`
-	Args     []any   `json:"args"`
-	Gas      *uint64 `json:"gas"`
-	Events   []Event `json:"events,omitempty"`
+	Version            int            `json:"version"`
+	Type               string         `json:"type"`
+	Address            string         `json:"address"`
+	Function           string         `json:"function"`
+	Args               []Value        `json:"args"`
+	ExpectedReturnType *binary.Schema `json:"expectedReturnType,omitempty"`
+	Gas                *uint64        `json:"gas"`
+	Events             []Event        `json:"events,omitempty"`
 }
 type CrossCallResponse struct {
 	Version int     `json:"version"`
 	OK      *bool   `json:"ok"`
-	Result  []byte  `json:"result"`
+	Result  Value   `json:"result"`
 	Gas     *uint64 `json:"gas"`
 }

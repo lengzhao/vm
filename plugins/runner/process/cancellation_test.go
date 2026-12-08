@@ -70,7 +70,7 @@ func TestCanceledRunAvoidsCallbacks(t *testing.T) {
 		})
 	}
 }
-func TestCancellationDuringMarshalAvoidsHostCallbacks(t *testing.T) {
+func TestRejectedArgumentAvoidsHostCallbacks(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "contract")
 	if err := os.WriteFile(path, []byte("#!/bin/sh\nexit 1\n"), 0755); err != nil {
 		t.Fatal(err)
@@ -81,10 +81,11 @@ func TestCancellationDuringMarshalAvoidsHostCallbacks(t *testing.T) {
 	ctx = callcontext.WithCallContext(ctx, &caphost.CallContext{Host: host})
 	calls := 0
 	_, err := New(time.Second).Run(ctx, artifacttest.Seal(t, &capartifact.Artifact{ExecutablePath: path, ProtocolVersion: capprotocol.ProtocolVersion}), caprunner.CallRequest{Function: "Run", Args: []any{observedArgument{calls: &calls, cancel: cancel}}})
-	if !errors.Is(err, context.Canceled) {
+	var ee *capprotocol.ExecutionError
+	if !errors.As(err, &ee) || ee.Code != capprotocol.CodeInvalidArguments {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if calls != 1 || host.calls != 0 {
+	if calls != 0 || host.calls != 0 {
 		t.Fatalf("marshal=%d host=%d", calls, host.calls)
 	}
 }

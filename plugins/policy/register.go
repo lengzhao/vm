@@ -9,6 +9,7 @@ import (
 )
 
 type Config struct {
+	IntBits        int  `json:"intBits"`
 	EnableSecurity bool `json:"enableSecurity"`
 	Deterministic  bool `json:"deterministic"`
 }
@@ -17,7 +18,7 @@ type Deps struct {
 }
 
 func New(c Config, d Deps) (cappolicy.SourcePolicy, error) {
-	return NewSource(Options{EnableSecurity: c.EnableSecurity, Deterministic: c.Deterministic}, d.Reviewer)
+	return NewSource(Options{EnableSecurity: c.EnableSecurity, Deterministic: c.Deterministic, IntBits: c.IntBits}, d.Reviewer)
 }
 func init() { pluginkit.Register("policy/go", New) }
 

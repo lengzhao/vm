@@ -79,7 +79,7 @@ func (c *Backend) Probe(ctx context.Context, target capbuilder.Target) (capbuild
 		if err != nil || len(digest) != 32 {
 			return capbuilder.Toolchain{}, fmt.Errorf("invalid sandbox toolchain digest")
 		}
-		return capbuilder.Toolchain{CGOEnabled: false, Recipe: "go-build-v1", Flags: buildFlags(), Binary: "/usr/local/go/bin/go", BinarySHA256: fields[0], Version: c.goVersion, Env: env, GOOS: targetOS, GOARCH: targetArch, Image: c.sandbox.Image()}, nil
+		return capbuilder.Toolchain{IntegerBits: goIntegerBits(targetArch), CGOEnabled: false, Recipe: "go-build-v1", Flags: buildFlags(), Binary: "/usr/local/go/bin/go", BinarySHA256: fields[0], Version: c.goVersion, Env: env, GOOS: targetOS, GOARCH: targetArch, Image: c.sandbox.Image()}, nil
 	}
 
 	binary, err := exec.LookPath(c.goBinary)
@@ -98,7 +98,7 @@ func (c *Backend) Probe(ctx context.Context, target capbuilder.Target) (capbuild
 	if err != nil {
 		return capbuilder.Toolchain{}, err
 	}
-	tc := capbuilder.Toolchain{CGOEnabled: false, Recipe: "go-build-v1", Flags: buildFlags(), GOOS: targetOS, GOARCH: targetArch, Binary: binary, BinarySHA256: digest, Env: buildEnvironment()}
+	tc := capbuilder.Toolchain{IntegerBits: goIntegerBits(targetArch), CGOEnabled: false, Recipe: "go-build-v1", Flags: buildFlags(), GOOS: targetOS, GOARCH: targetArch, Binary: binary, BinarySHA256: digest, Env: buildEnvironment()}
 	if targetOS != runtime.GOOS || targetArch != runtime.GOARCH {
 		for i, v := range tc.Env {
 			if strings.HasPrefix(v, "GOOS=") {
@@ -157,4 +157,13 @@ func (c *Backend) Build(ctx context.Context, tc capbuilder.Toolchain, p capbuild
 
 func buildFlags() []string {
 	return []string{"-mod=mod", "-trimpath", "-buildvcs=false", "-ldflags=-buildid="}
+}
+
+func goIntegerBits(arch string) int {
+	switch arch {
+	case "386", "arm", "mips", "mipsle":
+		return 32
+	default:
+		return 64
+	}
 }

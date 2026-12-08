@@ -1,6 +1,7 @@
 package batch
 
 import (
+	binary "github.com/lengzhao/binary"
 	capcontract "github.com/lengzhao/vm/cap/contract"
 	capdeployment "github.com/lengzhao/vm/cap/deployment"
 
@@ -50,7 +51,7 @@ func TestRecoverableFreezesInputsAndRestoresResults(t *testing.T) {
 		if r.Function == "fail" {
 			return nil, &capprotocol.ExecutionError{Code: capprotocol.CodeContractError, Message: "business"}
 		}
-		return &capexecution.ExecuteResult{Data: []byte(`18446744073709551615`), GasConsumed: 12, Events: []caphost.Event{{Name: "n", Fields: map[string]any{"v": uint64(18446744073709551615)}}}}, nil
+		return &capexecution.ExecuteResult{Data: []byte{255, 255, 255, 255, 255, 255, 255, 255}, Type: binary.Schema{Kind: "uint64"}, GasConsumed: 12, Events: []caphost.Event{{Name: "n", Fields: map[string]any{"v": uint64(18446744073709551615)}}}}, nil
 	})
 	// This test reader pins a trusted, immutable deployment identity.
 	code := artifacttest.Seal(t, &capartifact.Artifact{ProtocolVersion: capprotocol.ProtocolVersion, Guarantees: capartifact.PolicyGuarantees{Deterministic: true}})
@@ -136,10 +137,10 @@ func TestRecoverableCopiesContextAndBindsExecutionIdentity(t *testing.T) {
 		height = 9
 		args[0] = uint64(0)
 		request.Calls[0].Function = "changed"
-		if r.Function != "F" || *r.CallContext.Sender != "alice" || *r.CallContext.BlockHeight != 7 || r.Args[0] != json.Number("18446744073709551615") {
+		if r.Function != "F" || *r.CallContext.Sender != "alice" || *r.CallContext.BlockHeight != 7 || r.Args[0].(capprotocol.Value).Type.Kind != "uint64" {
 			t.Error("caller mutation changed frozen request", r)
 		}
-		return &capexecution.ExecuteResult{Data: []byte(`1`)}, nil
+		return &capexecution.ExecuteResult{Data: []byte{1, 0, 0, 0, 0, 0, 0, 0}, Type: binary.Schema{Kind: "int64"}}, nil
 	})
 	deps := RecoveryDependencies{State: s, Executor: exec, Contracts: readerFunc(func(context.Context, string) (*capcontract.Contract, error) { return c, nil })}
 	b, e := NewRecovery(RecoverableOptions{ExecutionID: "v1"}, deps)

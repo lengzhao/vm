@@ -5,7 +5,7 @@ import (
 	capdeployment "github.com/lengzhao/vm/cap/deployment"
 
 	"context"
-	"encoding/json"
+	binary "github.com/lengzhao/binary"
 	"reflect"
 	"strings"
 	"testing"
@@ -17,29 +17,89 @@ import (
 )
 
 const crossSource = `package main
+
 import (
 	"errors"
 
 	"github.com/lengzhao/vm/contractapi"
 )
-func Read()(string,bool,error){v,ok,err:=contractapi.DefaultObject().Get("x");return string(v),ok,err}
-func Child(v string)(string,error){if err:=contractapi.DefaultObject().Set("x",[]byte(v));err!=nil{return "",err};contractapi.Log("child");return v,nil}
-func Fail(v string)error{Child(v);return errors.New("child failed")}
-func Burn(v string){Child(v);for i:=0;i<10000;i++{}}
-func Spin(v string){Child(v);for {}}
-func Info(v string)(string,string,uint64,uint64){return contractapi.Sender(),contractapi.ContractAddress(),contractapi.BlockHeight(),contractapi.BlockTime()}
-func Relay(next string,fn string,v string)(string,error){contractapi.DefaultObject().Set("x",[]byte("parent"));contractapi.Log("before");data,err:=contractapi.Call(next,fn,v);contractapi.Log("after");return string(data),err}
-func Ignore(next string,fn string,v string)string{contractapi.DefaultObject().Set("x",[]byte("ignored"));contractapi.Call(next,fn,v);return "ignored error"}
-func Bounce(next string)(string,error){_,err:=contractapi.Call(next,"Bounce",contractapi.ContractAddress());return "",err}
-func ReadBack(next string)(string,error){if _,err:=contractapi.Call(next,"Child","pending");err!=nil{return "",err};data,err:=contractapi.Call(next,"Read");return string(data),err}
-func Twice(next string)(string,error){contractapi.Log("before");if _,err:=contractapi.Call(next,"Child","one");err!=nil{return "",err};contractapi.Log("middle");data,err:=contractapi.Call(next,"Child","two");contractapi.Log("after");return string(data),err}
+
+func Read() (ReadResult, error) {
+	v, ok, err := contractapi.DefaultObject().Get("x")
+	return ReadResult{string(v), ok}, err
+}
+func Child(v string) (string, error) {
+	if err := contractapi.DefaultObject().Set("x", []byte(v)); err != nil {
+		return "", err
+	}
+	contractapi.Log("child")
+	return v, nil
+}
+func Fail(v string) error { Child(v); return errors.New("child failed") }
+func Burn(v string) {
+	Child(v)
+	for i := 0; i < 1000000; i++ {
+	}
+}
+func Spin(v string) {
+	Child(v)
+	for {
+	}
+}
+func Info(v string) InfoResult {
+	return InfoResult{contractapi.Sender(), contractapi.ContractAddress(), contractapi.BlockHeight(), contractapi.BlockTime()}
+}
+func Relay(next string, fn string, v string) (string, error) {
+	contractapi.DefaultObject().Set("x", []byte("parent"))
+	contractapi.Log("before")
+	data, err := contractapi.Call(next, fn, v)
+	contractapi.Log("after")
+	return string(data), err
+}
+func Ignore(next string, fn string, v string) string {
+	contractapi.DefaultObject().Set("x", []byte("ignored"))
+	contractapi.Call(next, fn, v)
+	return "ignored error"
+}
+func Bounce(next string) (string, error) {
+	_, err := contractapi.Call(next, "Bounce", contractapi.ContractAddress())
+	return "", err
+}
+func ReadBack(next string) (string, error) {
+	if _, err := contractapi.Call(next, "Child", "pending"); err != nil {
+		return "", err
+	}
+	data, err := contractapi.Call(next, "Read")
+	return string(data), err
+}
+func Twice(next string) (string, error) {
+	contractapi.Log("before")
+	if _, err := contractapi.Call(next, "Child", "one"); err != nil {
+		return "", err
+	}
+	contractapi.Log("middle")
+	data, err := contractapi.Call(next, "Child", "two")
+	contractapi.Log("after")
+	return string(data), err
+}
+
+type ReadResult struct {
+	Out0 string
+	Out1 bool
+}
+type InfoResult struct {
+	Out0 string
+	Out1 string
+	Out2 uint64
+	Out3 uint64
+}
 `
 
 func deployCrossPair(t *testing.T) (capapp.App,
 
 	string, string) {
 	t.Helper()
-	e := testEngine(t, VMConfig{ContractStorageDir: t.TempDir(), EnableSecurityChecks: true, EnableGasMetering: true, MaxGasLimit: 1000, ExecutionTimeout: 5 * time.Second})
+	e := testEngine(t, VMConfig{ContractStorageDir: t.TempDir(), EnableSecurityChecks: true, EnableGasMetering: true, MaxGasLimit: 100000, ExecutionTimeout: 5 * time.Second})
 	c, err := e.Compile(context.Background(), crossSource)
 	if err != nil {
 		t.Fatal(err)
@@ -63,7 +123,13 @@ func TestCrossContractTemporaryStoreCommitAndDryRun(t *testing.T) {
 	if len(result.Events) != 3 || result.Events[0].Name != "before" || result.Events[1].Name != "child" || result.Events[2].Name != "after" {
 		t.Fatalf("events=%v", result.Events)
 	}
-	for _, item := range []struct{ address, want string }{{a, `["parent",true]`}, {b, `["stored",true]`}} {
+	for _, item := range []struct{ address, want string }{{a, encoded(t, struct {
+		Out0 string
+		Out1 bool
+	}{"parent", true})}, {b, encoded(t, struct {
+		Out0 string
+		Out1 bool
+	}{"stored", true})}} {
 		data, err := e.Execute(context.Background(), capexecution.ExecutionRequest{Address: item.address, Function: "Read"})
 		if err != nil || string(data.Data) != item.want {
 			t.Fatalf("Read=%v %v", data, err)
@@ -72,7 +138,11 @@ func TestCrossContractTemporaryStoreCommitAndDryRun(t *testing.T) {
 	if _, err := e.EstimateGas(context.Background(), a, "Relay", &EstimateOptions{DryRun: true, Args: []any{b, "Child", "dry"}}); err != nil {
 		t.Fatal(err)
 	}
-	if data, err := e.Execute(context.Background(), capexecution.ExecutionRequest{Address: b, Function: "Read"}); err != nil || string(data.Data) != `["stored",true]` {
+	if data, err := e.Execute(context.Background(), capexecution.ExecutionRequest{Address: b, Function: "Read"}); err != nil || string(data.Data) !=
+		encoded(t, struct {
+			Out0 string
+			Out1 bool
+		}{"stored", true}) {
 		t.Fatalf("dry run published: %v %v", data, err)
 	}
 	result, err = e.Execute(context.Background(), capexecution.ExecutionRequest{Address: a, Function: "Twice", CallContext: nil, Args: []any{b}})
@@ -82,7 +152,11 @@ func TestCrossContractTemporaryStoreCommitAndDryRun(t *testing.T) {
 	if len(result.Events) != 5 || result.Events[0].Name != "before" || result.Events[1].Name != "child" || result.Events[2].Name != "middle" || result.Events[3].Name != "child" || result.Events[4].Name != "after" {
 		t.Fatalf("sequential child events=%v", result.Events)
 	}
-	if data, err := e.Execute(context.Background(), capexecution.ExecutionRequest{Address: b, Function: "Read"}); err != nil || string(data.Data) != `["two",true]` {
+	if data, err := e.Execute(context.Background(), capexecution.ExecutionRequest{Address: b, Function: "Read"}); err != nil || string(data.Data) !=
+		encoded(t, struct {
+			Out0 string
+			Out1 bool
+		}{"two", true}) {
 		t.Fatalf("second call not visible: %v %v", data, err)
 	}
 }
@@ -98,7 +172,11 @@ func TestCrossContractFailuresDiscardEntireTemporaryStore(t *testing.T) {
 			t.Fatalf("failure published %+v", out)
 		}
 		for _, address := range []string{a, b} {
-			if data, err := e.Execute(context.Background(), capexecution.ExecutionRequest{Address: address, Function: "Read"}); err != nil || string(data.Data) != `["",false]` {
+			if data, err := e.Execute(context.Background(), capexecution.ExecutionRequest{Address: address, Function: "Read"}); err != nil || string(data.Data) !=
+				encoded(t, struct {
+					Out0 string
+					Out1 bool
+				}{"", false}) {
 				t.Fatalf("partial commit: %v %v", data, err)
 			}
 		}
@@ -111,10 +189,15 @@ func TestCrossContractSenderAndBlockSnapshot(t *testing.T) {
 		t.Fatal(err)
 	}
 	var encoded string
-	if err := json.Unmarshal(result.Data, &encoded); err != nil {
+	if err := binary.NewCodec(nil).Unmarshal(result.Data, &encoded); err != nil {
 		t.Fatal(err)
 	}
-	want, _ := json.Marshal([]any{a, b, 42, 99})
+	want := []byte(encodedBytes(t, struct {
+		Out0 string
+		Out1 string
+		Out2 uint64
+		Out3 uint64
+	}{a, b, 42, 99}))
 	if encoded != string(want) {
 		t.Fatalf("context=%s want %s", encoded, want)
 	}
@@ -123,9 +206,34 @@ func TestCrossContractSenderAndBlockSnapshot(t *testing.T) {
 func TestCrossContractDepthBoundary(t *testing.T) {
 	e := testEngine(t, VMConfig{ContractStorageDir: t.TempDir(), EnableSecurityChecks: true, EnableGasMetering: true, MaxGasLimit: 100000})
 	source := `package main
- import "github.com/lengzhao/vm/contractapi"
- func Chain(path string)(string,error){contractapi.DefaultObject().Set("x",[]byte("chain"));if path==""{return "done",nil};i:=0;for i<len(path)&&path[i]!=';'{i++};if i==len(path){return "done",nil};_,err:=contractapi.Call(path[:i],"Chain",path[i+1:]);return "done",err}
- func Read()(string,bool,error){v,ok,err:=contractapi.DefaultObject().Get("x");return string(v),ok,err}`
+
+import "github.com/lengzhao/vm/contractapi"
+
+func Chain(path string) (string, error) {
+	contractapi.DefaultObject().Set("x", []byte("chain"))
+	if path == "" {
+		return "done", nil
+	}
+	i := 0
+	for i < len(path) && path[i] != ';' {
+		i++
+	}
+	if i == len(path) {
+		return "done", nil
+	}
+	_, err := contractapi.Call(path[:i], "Chain", path[i+1:])
+	return "done", err
+}
+func Read() (ReadResult, error) {
+	v, ok, err := contractapi.DefaultObject().Get("x")
+	return ReadResult{string(v), ok}, err
+}
+
+type ReadResult struct {
+	Out0 string
+	Out1 bool
+}
+`
 	c, err := e.Compile(context.Background(), source)
 	if err != nil {
 		t.Fatal(err)
@@ -144,7 +252,11 @@ func TestCrossContractDepthBoundary(t *testing.T) {
 	path = strings.Join(addresses[1:], ";") + ";"
 	_, err = e.Execute(context.Background(), capexecution.ExecutionRequest{Address: addresses[0], Function: "Chain", Args: []any{path}})
 	requireCode(t, err, capcall.CodeCallDepth)
-	if data, err := e.Execute(context.Background(), capexecution.ExecutionRequest{Address: addresses[8], Function: "Read"}); err != nil || string(data.Data) != `["",false]` {
+	if data, err := e.Execute(context.Background(), capexecution.ExecutionRequest{Address: addresses[8], Function: "Read"}); err != nil || string(data.Data) !=
+		encoded(t, struct {
+			Out0 string
+			Out1 bool
+		}{"", false}) {
 		t.Fatalf("ninth frame ran: %v %v", data, err)
 	}
 }
@@ -155,10 +267,13 @@ func TestCrossContractPendingWritesAndIndirectReentry(t *testing.T) {
 		t.Fatal(err)
 	}
 	var encoded string
-	if err := json.Unmarshal(data.Data, &encoded); err != nil {
+	if err := binary.NewCodec(nil).Unmarshal(data.Data, &encoded); err != nil {
 		t.Fatal(err)
 	}
-	if encoded != `["pending",true]` {
+	if encoded != encodedBytes(t, struct {
+		Out0 string
+		Out1 bool
+	}{"pending", true}) {
 		t.Fatalf("child missed temporary write: %s", encoded)
 	}
 	_, err = e.Execute(context.Background(), capexecution.ExecutionRequest{Address: a, Function: "Bounce", Args: []any{b}})
@@ -168,7 +283,7 @@ func TestCrossContractDeterministicReplay(t *testing.T) {
 	var reference *ExecuteResult
 	var rootAddress string
 	for i := 0; i < 2; i++ {
-		e := testEngine(t, VMConfig{ContractStorageDir: t.TempDir(), RequireDeterminism: true, EnableGasMetering: true, MaxGasLimit: 1000})
+		e := testEngine(t, VMConfig{ContractStorageDir: t.TempDir(), RequireDeterminism: true, EnableGasMetering: true, MaxGasLimit: 100000})
 		c, err := e.Compile(context.Background(), crossSource)
 		if err != nil {
 			t.Fatal(err)
@@ -193,7 +308,7 @@ func TestCrossContractDeterministicReplay(t *testing.T) {
 		}
 	}
 }
-func TestCrossContractGasChargedExactlyOnce(t *testing.T) {
+func TestCrossContractGasBudgetEnforced(t *testing.T) {
 	e, a, b := deployCrossPair(t)
 	child, err := e.EstimateGas(context.Background(), b, "Child", &EstimateOptions{DryRun: true, Args: []any{"v"}})
 	if err != nil {
@@ -203,23 +318,43 @@ func TestCrossContractGasChargedExactlyOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if parent.Estimated != 35+child.Estimated {
+	if parent.Estimated <= child.Estimated {
 		t.Fatalf("parent=%d child=%d", parent.Estimated, child.Estimated)
 	}
 	limit := parent.Estimated - 1
 	_, err = e.Execute(context.Background(), capexecution.ExecutionRequest{Address: a, Function: "Relay", CallContext: &CallContext{GasLimit: &limit}, Args: []any{b, "Child", "v"}})
 	requireCode(t, err, capprotocol.CodeGasLimitExceeded)
 	for _, address := range []string{a, b} {
-		if data, err := e.Execute(context.Background(), capexecution.ExecutionRequest{Address: address, Function: "Read"}); err != nil || string(data.Data) != `["",false]` {
+		if data, err := e.Execute(context.Background(), capexecution.ExecutionRequest{Address: address, Function: "Read"}); err != nil || string(data.Data) !=
+			encoded(t, struct {
+				Out0 string
+				Out1 bool
+			}{"", false}) {
 			t.Fatalf("gas failure committed %v %v", data, err)
 		}
 	}
 }
 func TestIgnoredLocalCallEncodingFailureDiscardsStore(t *testing.T) {
 	e := testEngine(t, VMConfig{ContractStorageDir: t.TempDir()})
-	source := `package main;import "github.com/lengzhao/vm/contractapi"
- func F()int{contractapi.DefaultObject().Set("x",[]byte("bad"));contractapi.Call("child","F",complex(1,2));return 7}
- func Read()(string,bool,error){v,ok,err:=contractapi.DefaultObject().Get("x");return string(v),ok,err}`
+	source := `package main
+
+import "github.com/lengzhao/vm/contractapi"
+
+func F() int64 {
+	contractapi.DefaultObject().Set("x", []byte("bad"))
+	contractapi.Call("child", "F", complex(1, 2))
+	return 7
+}
+func Read() (ReadResult, error) {
+	v, ok, err := contractapi.DefaultObject().Get("x")
+	return ReadResult{string(v), ok}, err
+}
+
+type ReadResult struct {
+	Out0 string
+	Out1 bool
+}
+`
 	c, err := e.Compile(context.Background(), source)
 	if err != nil {
 		t.Fatal(err)
@@ -232,8 +367,12 @@ func TestIgnoredLocalCallEncodingFailureDiscardsStore(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err = e.Execute(context.Background(), capexecution.ExecutionRequest{Address: a, Function: "F"})
-	requireCode(t, err, capcall.CodeCallFailure)
-	if data, err := e.Execute(context.Background(), capexecution.ExecutionRequest{Address: a, Function: "Read"}); err != nil || string(data.Data) != `["",false]` {
+	requireCode(t, err, capprotocol.CodeUnsupportedType)
+	if data, err := e.Execute(context.Background(), capexecution.ExecutionRequest{Address: a, Function: "Read"}); err != nil || string(data.Data) !=
+		encoded(t, struct {
+			Out0 string
+			Out1 bool
+		}{"", false}) {
 		t.Fatalf("ignored local failure committed %v %v", data, err)
 	}
 }

@@ -10,6 +10,7 @@ package main
 import (
     "context"
     "log"
+    binary "github.com/lengzhao/binary"
 
     "github.com/lengzhao/vm"
     "github.com/lengzhao/vm/assembly"
@@ -29,7 +30,7 @@ func main() {
     }))
     if err != nil { log.Fatal(err) }
     defer rt.Stop(context.Background())
-    artifact, err := rt.App().Compile(ctx, "package main\nfunc Add(a, b int) int { return a+b }")
+    artifact, err := rt.App().Compile(ctx, "package main\nfunc Add(a, b int64) int64 { return a+b }")
     if err != nil { log.Fatal(err) }
     address, err := rt.App().Deploy(ctx, capdeployment.DeploymentRequest{
         Artifact: artifact,
@@ -37,16 +38,18 @@ func main() {
     })
     if err != nil { log.Fatal(err) }
     result, err := rt.App().Execute(ctx, capexecution.ExecutionRequest{
-        Address: address, Function: "Add", Args: []any{10, 20},
+        Address: address, Function: "Add", Args: []any{int64(10), int64(20)},
     })
     if err != nil { log.Fatal(err) }
-    log.Printf("result=%s gas=%d events=%v", result.Data, result.GasConsumed, result.Events)
+    var sum int64
+    if err := binary.NewCodec(nil).Unmarshal(result.Data, &sum); err != nil { log.Fatal(err) }
+    log.Printf("result=%d gas=%d events=%v", sum, result.GasConsumed, result.Events)
 }
 ```
 
 `vm.Open(ctx, assembly.Config)` 返回 `vm.Runtime` 接口（`App()` 和 `Stop(ctx)`）；装配诊断可通过 `assembly.Build` 获取具体类型；根包与 assembly 不隐式注册插件。可导入 `plugins/all`，也可只导入所需实现。默认图根 ID 为 `vm`，门面是 `Runtime.App()`（`cap/app.App`）。单能力根使用 `assembly.BuildAs[T]`。
 
-编译返回不含地址的 `cap/artifact.Artifact`；部署显式接收域输入，不修改编译产物。`cap/contract.Contract` 将代码与地址、部署记录绑定。执行结果自包含 Data、Events、GasConsumed，调用方应保存本次结果。
+编译返回不含地址的 `cap/artifact.Artifact`；部署显式接收域输入，不修改编译产物。`cap/contract.Contract` 将代码与地址、部署记录绑定。执行结果自包含 binary Data、Type、Events、GasConsumed，调用方应保存本次结果。
 
 ## 能力与边界
 
@@ -61,6 +64,7 @@ Process Runner 仅提供进程超时与 Gas 限制，不适合不可信合约。
 ## 文档与验证
 
 - [合约示例与运行说明](examples/README.md)：ABI、计数器、余额转账、对象所有权、跨合约调用、Gas 与失败回滚，支持 Process / WASI。
+- [确定性编解码与泛型 SDK](docs/binary_codec.md)
 - [当前架构](docs/architecture.md)、[插件指南](docs/plugins.md)、[目录](docs/00_directory_structure.md)
 - [产物身份](docs/artifact_manifest.md)、[部署绑定](docs/deployment.md)
 - [合约 SDK 与运行时控制边界](docs/contract_runtime_boundary.md)：业务 API 不暴露 Gas 重置、事件清理或宿主通信控制。
@@ -76,3 +80,5 @@ go run ./examples/plugins presets/default.yaml
 ```
 
 [MIT License](LICENSE)
+
+TinyGo WASI 构建配置与功能验收见 [TinyGo 指南](docs/tinygo.md)。

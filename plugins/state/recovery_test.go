@@ -3,6 +3,7 @@ package state
 import (
 	"context"
 	"errors"
+	binary "github.com/lengzhao/binary"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -80,7 +81,7 @@ func TestBatchReceiptAtomicStateAndIdentityReopen(t *testing.T) {
 	tx := sessionSnap(t, b)
 	key := capstate.StateKey{Key: "x"}
 	put(t, tx, key, "yes")
-	if e := b.Finalize(ctx, tx, capbatch.BatchReceipt{Index: 0, Result: &capexecution.ExecuteResult{Data: []byte(`1`), GasConsumed: 9}}); e != nil {
+	if e := b.Finalize(ctx, tx, capbatch.BatchReceipt{Index: 0, Result: &capexecution.ExecuteResult{Data: []byte{1, 0, 0, 0, 0, 0, 0, 0}, Type: binary.Schema{Kind: "int64"}, GasConsumed: 9}}); e != nil {
 		t.Fatal(e)
 	}
 	tx = sessionSnap(t, b)
@@ -89,7 +90,7 @@ func TestBatchReceiptAtomicStateAndIdentityReopen(t *testing.T) {
 		t.Fatal(e)
 	}
 	tx = sessionSnap(t, b)
-	if e := b.Finalize(ctx, tx, capbatch.BatchReceipt{Index: 2, Result: &capexecution.ExecuteResult{Data: []byte(`2`)}}); e != nil {
+	if e := b.Finalize(ctx, tx, capbatch.BatchReceipt{Index: 2, Result: &capexecution.ExecuteResult{Data: []byte{2, 0, 0, 0, 0, 0, 0, 0}, Type: binary.Schema{Kind: "int64"}}}); e != nil {
 		t.Fatal("read-only receipt", e)
 	}
 	prefix, e := b.Prefix(ctx)
@@ -102,7 +103,9 @@ func TestBatchReceiptAtomicStateAndIdentityReopen(t *testing.T) {
 	s = openBolt(t, path)
 	b = acquire(t, s, "b", 3)
 	prefix, e = b.Prefix(ctx)
-	if e != nil || len(prefix) != 3 || string(prefix[0].Result.Data) != "1" || prefix[1].Failure == nil {
+	if e != nil || len(prefix) != 3 || string(prefix[0].Result.Data) !=
+		encoded(t, int64(1)) ||
+		prefix[1].Failure == nil {
 		t.Fatal(prefix, e)
 	}
 	b.Close()
@@ -166,7 +169,7 @@ func TestBatchReceiptUncertainCommitReopensWithoutDuplicates(t *testing.T) {
 				}
 				return errors.New("injected commit error")
 			}
-			if e := b.Finalize(ctx, tx, capbatch.BatchReceipt{Index: 0, Result: &capexecution.ExecuteResult{Data: []byte(`1`)}}); !errors.Is(e, capstate.ErrStateCommitUncertain) {
+			if e := b.Finalize(ctx, tx, capbatch.BatchReceipt{Index: 0, Result: &capexecution.ExecuteResult{Data: []byte{1, 0, 0, 0, 0, 0, 0, 0}, Type: binary.Schema{Kind: "int64"}}}); !errors.Is(e, capstate.ErrStateCommitUncertain) {
 				t.Fatal(e)
 			}
 			b.Close()
@@ -190,7 +193,7 @@ func TestBatchReceiptUncertainCommitReopensWithoutDuplicates(t *testing.T) {
 			if !publish {
 				tx = sessionSnap(t, b)
 				put(t, tx, key, "once")
-				if e := b.Finalize(ctx, tx, capbatch.BatchReceipt{Index: 0, Result: &capexecution.ExecuteResult{Data: []byte(`1`)}}); e != nil {
+				if e := b.Finalize(ctx, tx, capbatch.BatchReceipt{Index: 0, Result: &capexecution.ExecuteResult{Data: []byte{1, 0, 0, 0, 0, 0, 0, 0}, Type: binary.Schema{Kind: "int64"}}}); e != nil {
 					t.Fatal(e)
 				}
 			}
@@ -249,7 +252,7 @@ func TestRecoverableBatchAbruptExitRestoresFenceAndPrefix(t *testing.T) {
 			panic(e)
 		}
 		tx.Set(context.Background(), capstate.StateKey{Key: "first"}, []byte("yes"))
-		if e = b.Finalize(context.Background(), tx, capbatch.BatchReceipt{Index: 0, Result: &capexecution.ExecuteResult{Data: []byte(`1`)}}); e != nil {
+		if e = b.Finalize(context.Background(), tx, capbatch.BatchReceipt{Index: 0, Result: &capexecution.ExecuteResult{Data: []byte{1, 0, 0, 0, 0, 0, 0, 0}, Type: binary.Schema{Kind: "int64"}}}); e != nil {
 			panic(e)
 		}
 		tx, e = b.BeginSnapshot(context.Background())

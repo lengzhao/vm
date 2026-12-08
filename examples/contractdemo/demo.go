@@ -5,8 +5,11 @@ package contractdemo
 import (
 	"context"
 	"embed"
+	"encoding/json"
 	"errors"
 	"fmt"
+	binary "github.com/lengzhao/binary"
+	contractabi "github.com/lengzhao/vm/examples/contractdemo/contracts/abi"
 	"os"
 	"time"
 
@@ -124,7 +127,11 @@ func (s *session) call(key, address, sender, function string, args ...any) error
 		return errors.New("missing execution result")
 	}
 	if key != "" {
-		s.report.Values[key] = string(result.Data)
+		text, e := s.display(function, result.Data)
+		if e != nil {
+			return e
+		}
+		s.report.Values[key] = text
 	}
 	return nil
 }
@@ -157,21 +164,21 @@ func (s *session) events(request execution.ExecutionRequest) error {
 func (s *session) run(scenario, a string, code *artifact.Artifact) error {
 	switch scenario {
 	case "abi":
-		if err := s.call("add", a, "alice", "Add", 2, 3); err != nil {
+		if err := s.call("add", a, "alice", "Add", int64(2), int64(3)); err != nil {
 			return err
 		}
-		if err := s.call("details", a, "alice", "Details", "alice", 7); err != nil {
+		if err := s.call("details", a, "alice", "Details", "alice", int64(7)); err != nil {
 			return err
 		}
-		return s.reject("badArguments", s.request(a, "alice", "Add", "not-a-number", 3), protocol.CodeInvalidArguments)
+		return s.reject("badArguments", s.request(a, "alice", "Add", "not-a-number", int64(3)), protocol.CodeInvalidArguments)
 	case "counter":
 		if err := s.call("initial", a, "alice", "Read"); err != nil {
 			return err
 		}
-		if err := s.call("increment", a, "alice", "Increment", 3); err != nil {
+		if err := s.call("increment", a, "alice", "Increment", int64(3)); err != nil {
 			return err
 		}
-		if err := s.reject("negative", s.request(a, "alice", "Increment", -1), protocol.CodeContractError); err != nil {
+		if err := s.reject("negative", s.request(a, "alice", "Increment", int64(-1)), protocol.CodeContractError); err != nil {
 			return err
 		}
 		if err := s.reject("overflow", s.request(a, "alice", "Increment", int64(9223372036854775807)), protocol.CodeContractError); err != nil {
@@ -228,21 +235,21 @@ func (s *session) run(scenario, a string, code *artifact.Artifact) error {
 }
 
 func (s *session) ledger(a string) error {
-	if err := s.call("", a, "alice", "Init", 100); err != nil {
+	if err := s.call("", a, "alice", "Init", int64(100)); err != nil {
 		return err
 	}
-	if err := s.events(s.request(a, "alice", "Transfer", "bob", 25)); err != nil {
+	if err := s.events(s.request(a, "alice", "Transfer", "bob", int64(25))); err != nil {
 		return err
 	}
 	for _, check := range []struct {
 		key, sender, function string
 		args                  []any
 	}{
-		{"insufficient", "alice", "Transfer", []any{"bob", 100}},
-		{"negative", "alice", "Transfer", []any{"bob", -1}},
+		{"insufficient", "alice", "Transfer", []any{"bob", int64(100)}},
+		{"negative", "alice", "Transfer", []any{"bob", int64(-1)}},
 		{"overflow", "alice", "Mint", []any{"bob", int64(9223372036854775807)}},
-		{"unauthorizedMint", "bob", "Mint", []any{"bob", 1}},
-		{"reinitialize", "bob", "Init", []any{100}},
+		{"unauthorizedMint", "bob", "Mint", []any{"bob", int64(1)}},
+		{"reinitialize", "bob", "Init", []any{int64(100)}},
 	} {
 		if err := s.reject(check.key, s.request(a, check.sender, check.function, check.args...), protocol.CodeContractError); err != nil {
 			return err
@@ -285,6 +292,28 @@ func (s *session) rollback(a string) error {
 	if err != nil {
 		return err
 	}
-	s.report.Values["afterOOG"] = string(result.Data)
+	text, e := s.display("Read", result.Data)
+	if e != nil {
+		return e
+	}
+	s.report.Values["afterOOG"] = text
 	return nil
+}
+
+// Display is a host presentation concern; contract results remain binary.
+func (s *session) display(function string, data []byte) (string, error) {
+	var out any
+	switch {
+	case s.report.Scenario == "abi" && function == "Details":
+		out = new(contractabi.DetailsResult)
+	case s.report.Scenario == "abi" || s.report.Scenario == "counter" || s.report.Scenario == "ledger":
+		out = new(int64)
+	default:
+		out = new(string)
+	}
+	if e := binary.NewCodec(nil).Unmarshal(data, out); e != nil {
+		return "", e
+	}
+	b, e := json.Marshal(out)
+	return string(b), e
 }

@@ -3,6 +3,7 @@ package contractruntime
 import (
 	"bytes"
 	"encoding/json"
+	binary "github.com/lengzhao/binary"
 	"github.com/lengzhao/vm/cap/protocol"
 	"strings"
 	"testing"
@@ -10,13 +11,13 @@ import (
 
 func TestCrossCallWireGasAndEventPrefix(t *testing.T) {
 	resetEvents()
-	initGas(100)
+	initGas(0)
 	consumeGas(11)
 	Log("before")
 	var output bytes.Buffer
-	initObjectIO(strings.NewReader(`{"version":3,"ok":true,"result":"Nw==","gas":15}`+"\n"), &output)
+	initObjectIO(strings.NewReader(`{"version":4,"ok":true,"result":{"type":{"kind":"int64"},"data":"BwAAAAAAAAA="},"gas":15}`+"\n"), &output)
 	value, err := Call("child", "F", uint64(18446744073709551615))
-	if err != nil || string(value) != "7" {
+	if err != nil || !bytes.Equal(value, []byte{7, 0, 0, 0, 0, 0, 0, 0}) {
 		t.Fatalf("call=%s %v", value, err)
 	}
 	var req protocol.CrossCallRequest
@@ -28,7 +29,10 @@ func TestCrossCallWireGasAndEventPrefix(t *testing.T) {
 	if req.Version != protocol.ProtocolVersion || req.Type != "call" || req.Address != "child" || len(req.Events) != 1 || req.Events[0].Name != "before" {
 		t.Fatalf("req=%+v", req)
 	}
-	if *req.Gas != 23 || usedGas() != 38 || len(drainEvents()) != 0 {
+	var encodeGas, decodeGas uint64
+	protocol.EncodeValues([]any{uint64(18446744073709551615)}, func(n uint64) { encodeGas += n })
+	binary.NewCodec(func(n uint64) { decodeGas += n }).Validate(binary.Schema{Kind: "int64"}, value)
+	if *req.Gas != 23+encodeGas || usedGas() != 38+encodeGas+decodeGas || len(drainEvents()) != 0 {
 		t.Fatalf("gas=%d", usedGas())
 	}
 }

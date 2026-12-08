@@ -13,11 +13,19 @@ import (
 )
 
 const backendBenchmarkSource = `package main
+
 import "github.com/lengzhao/vm/contractapi"
-func Add(a,b int64)int64 {return a+b}
-func Loop(n int) int {v:=0;for i:=0;i<n;i++ {v+=i};return v}
-func Write(v string)error {return contractapi.DefaultObject().Set("value",[]byte(v))}
-func Child(address string)error {_,err:=contractapi.Call(address,"Write","value");return err}
+
+func Add(a, b int64) int64 { return a + b }
+func Loop(n int64) int64 {
+	v := 0
+	for i := 0; i < n; i++ {
+		v += i
+	}
+	return v
+}
+func Write(v string) error       { return contractapi.DefaultObject().Set("value", []byte(v)) }
+func Child(address string) error { _, err := contractapi.Call(address, "Write", "value"); return err }
 `
 
 // BenchmarkBackend measures complete Engine calls with fresh guest instances.
@@ -74,7 +82,7 @@ func BenchmarkBackend(b *testing.B) {
 			for _, test := range []struct {
 				name, fn string
 				args     []any
-			}{{"Add", "Add", []any{int64(2), int64(3)}}, {"Loop1000", "Loop", []any{1000}}, {"ObjectWrite", "Write", []any{"value"}}, {"CrossCall", "Child", []any{child}}} {
+			}{{"Add", "Add", []any{int64(2), int64(3)}}, {"Loop1000", "Loop", []any{int64(1000)}}, {"ObjectWrite", "Write", []any{"value"}}, {"CrossCall", "Child", []any{child}}} {
 				b.Run(test.name, func(b *testing.B) {
 					req := capexecution.ExecutionRequest{Address: a, Function: test.fn, Args: test.args}
 					// Warm the host runtime/toolchain and validate before timing fresh guest calls.

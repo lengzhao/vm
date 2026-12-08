@@ -17,7 +17,7 @@ func TestContractExamples(t *testing.T) {
 					t.Fatal(err)
 				}
 				want := map[string]map[string]string{
-					"abi":       {"add": "5", "details": `["alice",7,true]`},
+					"abi":       {"add": "5", "details": `{"Out0":"alice","Out1":7,"Out2":true}`},
 					"counter":   {"initial": "0", "increment": "3", "stored": "3"},
 					"ledger":    {"alice": "75", "bob": "25", "supply": "100"},
 					"ownership": {"owner": `"bob"`, "afterDenied": `"hello"`, "value": `"updated"`},

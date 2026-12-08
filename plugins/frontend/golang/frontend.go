@@ -84,7 +84,11 @@ func (c *Frontend) Prepare(ctx context.Context, source string) (capcompiler.Prep
 	if err := ctx.Err(); err != nil {
 		return out, err
 	}
-	return capcompiler.Prepared{Source: injected, Entry: entry, PolicyID: c.deps.Policy.ID(), Guarantees: cappolicy.GuaranteesOf(c.deps.Policy), ABI: abi, GasProfile: profile}, nil
+	bits := 0
+	if model, ok := c.deps.Policy.(cappolicy.IntegerModel); ok {
+		bits = model.IntegerBits()
+	}
+	return capcompiler.Prepared{IntegerBits: bits, Source: injected, Entry: entry, PolicyID: c.deps.Policy.ID(), Guarantees: cappolicy.GuaranteesOf(c.deps.Policy), ABI: abi, GasProfile: profile}, nil
 }
 func init() { pluginkit.Register("frontend/go", New) }
 func (c *Frontend) ensureNoMain(sourceCode string) error {
@@ -160,21 +164,19 @@ func generateFunctionCase(fn abi.Function) (string, error) {
 		fmt.Fprintf(&b, "if %s != nil { __vmFail(__vmProtocol.CodeContractError, %s.Error()) }\n", last, last)
 		outputs = outputs[:len(outputs)-1]
 	}
-	result := "nil"
-	if len(outputs) == 1 {
-		result = outputs[0]
-	} else if len(outputs) > 1 {
-		result = "[]interface{}{" + strings.Join(outputs, ", ") + "}"
+	if len(outputs) == 0 {
+		b.WriteString("__vmResult:=__vmUnit()\n")
+	} else {
+		fmt.Fprintf(&b, "__vmResult,__vmResultErr:=__vmRuntime.EncodeValue(%s)\n", outputs[0])
+		b.WriteString("if __vmResultErr!=nil{__vmFail(__vmProtocol.CodeInvalidResult,__vmResultErr.Error())}\n")
 	}
-	fmt.Fprintf(&b, "__vmWriteResponse(__vmCallResponse{OK:true,Result:%s})\n", result)
+	b.WriteString("__vmWriteResponse(__vmCallResponse{OK:true,Result:&__vmResult})\n")
 	return b.String(), nil
 }
 
 func parserForType(t string) (string, string, error) {
-	if !abi.IsScalarType(t) {
-		return "", "", fmt.Errorf("unsupported parameter type: %s", t)
-	}
-	return "__vmDecodeScalar[" + t + "]", t, nil
+
+	return "__vmRuntime.DecodeValue[" + t + "]", t, nil
 }
 
 //go:embed entry.go.tmpl

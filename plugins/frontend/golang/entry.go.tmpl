@@ -10,20 +10,23 @@ import (
  __vmStrconv "strconv"
  __vmProtocol "github.com/lengzhao/vm/cap/protocol"
  __vmRuntime "github.com/lengzhao/vm/plugins/contractruntime"
+ __vmBinary "github.com/lengzhao/binary"
 )
+
+func __vmUnit() __vmProtocol.Value {return __vmProtocol.Value{Type:__vmBinary.Schema{Kind:"unit"}}}
 
 func __vmConsumeGas(amount uint64) { __vmRuntime.ConsumeGas(amount) }
 
 type __vmCallRequest struct {
  Version int `json:"version"`
  Function string `json:"function"`
- Args []__vmJSON.RawMessage `json:"args"`
+ Args []__vmProtocol.Value `json:"args"`
 }
 
 type __vmCallResponse struct {
  Version int `json:"version"`
  OK bool `json:"ok"`
- Result interface{} `json:"result,omitempty"`
+ Result *__vmProtocol.Value `json:"result,omitempty"`
  Code __vmProtocol.ErrorCode `json:"code,omitempty"`
  Error string `json:"error,omitempty"`
  Gas uint64 `json:"gas"`
@@ -31,7 +34,10 @@ type __vmCallResponse struct {
 }
 
 func __vmWriteResponse(resp __vmCallResponse) {
- if failure:=__vmRuntime.CallFailure();resp.OK && failure!=nil {resp=__vmCallResponse{OK:false,Code:__vmProtocol.CodeCallFailure,Error:failure.Error()}}
+ if failure:=__vmRuntime.CallFailure();failure!=nil && resp.Code!=__vmProtocol.CodeGasLimitExceeded {
+  code:=__vmRuntime.FailureCode(failure)
+  if resp.OK || code!=__vmProtocol.CodeCallFailure {resp=__vmCallResponse{OK:false,Code:code,Error:failure.Error()}}
+ }
  resp.Version = __vmProtocol.ProtocolVersion
  resp.Gas = __vmRuntime.GasUsed()
  resp.Events = __vmRuntime.DrainEvents()
@@ -48,12 +54,6 @@ func __vmFail(code __vmProtocol.ErrorCode, message string) {
  __vmOS.Exit(1)
 }
 
-func __vmDecodeScalar[T any](raw __vmJSON.RawMessage)(T,error) {
- var value T
- if __vmBytes.Equal(__vmBytes.TrimSpace(raw),[]byte("null")){return value,__vmFmt.Errorf("null is not a scalar value")}
- err := __vmJSON.Unmarshal(raw,&value)
- return value,err
-}
 
 func main() {
  defer func(){if r:=recover();r!=nil{

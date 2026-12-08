@@ -32,7 +32,7 @@ go run ./examples/integration /absolute/path/to/configured-objects-docker.yaml
 
 ## 调用与错误
 
-公开函数只接受/返回协议支持的标量，最后一个 error 表示失败。复杂业务数据可自行定义字符串编码；复合公开 ABI 尚未提供。完整约束见 [调用协议](call_protocol.md)。大整数使用 int64、uint64 或 json.Number；避免先经过 float64。
+公开函数支持固定宽度整数、bool/string、结构体、数组与切片，最后一个 error 表示失败。多个业务结果使用显式 struct。宿主使用 int64/uint64 等具体类型，业务值统一使用 binary 编码；完整约束见 [调用协议](call_protocol.md) 和 [泛型 SDK](binary_codec.md)。
 
 导入 cap/protocol（别名 capprotocol）、cap/state（别名 capstate）。通过 `var ee *capprotocol.ExecutionError; errors.As(err, &ee)` 识别稳定 Code，通过 `errors.Is` 检查取消、超时和 `capstate.ErrStateCommitUncertain`。后者不能盲目重试：停止故障实例，重开后使用原恢复批次请求核对回执。普通 Execute 没有同样的请求幂等账本。
 

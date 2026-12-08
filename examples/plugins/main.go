@@ -4,6 +4,7 @@ package main
 import (
 	"context"
 	"fmt"
+	binary "github.com/lengzhao/binary"
 	"log"
 	"os"
 
@@ -38,7 +39,7 @@ func main() {
 	}
 }
 func run(rt *assembly.Runtime) error {
-	c, err := rt.App().Compile(context.Background(), "package main\nfunc Add(a,b int)int{return a+b}")
+	c, err := rt.App().Compile(context.Background(), "package main\n\nfunc Add(a, b int64) int64 { return a + b }\n")
 	if err != nil {
 		return err
 	}
@@ -46,10 +47,14 @@ func run(rt *assembly.Runtime) error {
 	if err != nil {
 		return err
 	}
-	result, err := rt.App().Execute(context.Background(), capexecution.ExecutionRequest{Address: a, Function: "Add", Args: []any{2, 3}})
+	result, err := rt.App().Execute(context.Background(), capexecution.ExecutionRequest{Address: a, Function: "Add", Args: []any{int64(2), int64(3)}})
 	if err != nil {
 		return err
 	}
-	fmt.Println(string(result.Data))
+	var sum int64
+	if err := binary.NewCodec(nil).Unmarshal(result.Data, &sum); err != nil {
+		return err
+	}
+	fmt.Println(sum)
 	return nil
 }

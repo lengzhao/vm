@@ -2,12 +2,13 @@ package abi
 
 import (
 	"fmt"
+	binary "github.com/lengzhao/binary"
 	"go/ast"
 	"go/parser"
 	"go/token"
 )
 
-const SchemaVersion = 1
+const SchemaVersion = 2
 
 func IsScalarType(t string) bool {
 	switch t {
@@ -31,14 +32,25 @@ func ValidateCallable(a *ABI) error {
 		if fn.Generic {
 			return fmt.Errorf("function %s: generic exports are unsupported", fn.Name)
 		}
-		for _, p := range fn.Inputs {
-			if !IsScalarType(p.Type) {
-				return fmt.Errorf("function %s: unsupported parameter type: %s", fn.Name, p.Type)
-			}
+		business := len(fn.Outputs)
+		if business > 0 && fn.Outputs[business-1].Type == "error" {
+			business--
 		}
-		for i, p := range fn.Outputs {
-			if !IsScalarType(p.Type) && !(p.Type == "error" && i == len(fn.Outputs)-1) {
-				return fmt.Errorf("function %s: unsupported return type: %s", fn.Name, p.Type)
+		if business > 1 {
+			return fmt.Errorf("function %s: use a struct for multiple results", fn.Name)
+		}
+		for _, list := range [][]Parameter{fn.Inputs, fn.Outputs[:business]} {
+			for _, p := range list {
+				if p.Type == "error" {
+					return fmt.Errorf("invalid error position")
+				}
+				s := p.Schema
+				if s == nil {
+					s = &binary.Schema{Kind: p.Type}
+				}
+				if s.Kind == "unit" || binary.NewCodec(nil).CheckSchema(*s) != nil {
+					return fmt.Errorf("function %s: unsupported type %s", fn.Name, p.Type)
+				}
 			}
 		}
 	}
@@ -51,11 +63,16 @@ func ExtractCallableABI(code []byte) (*ABI, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err = ValidateCallable(a); err != nil {
+
+	fset := token.NewFileSet()
+	f, err := parser.ParseFile(fset, "", code, 0)
+	if err != nil {
 		return nil, err
 	}
-	f, err := parser.ParseFile(token.NewFileSet(), "", code, 0)
-	if err != nil {
+	if err = populateSchemas(a, fset, f); err != nil {
+		return nil, err
+	}
+	if err = ValidateCallable(a); err != nil {
 		return nil, err
 	}
 	// A package declaration must not redefine scalar names used by the generated ABI.

@@ -145,7 +145,7 @@ func (e *Kernel) runTransaction(ctx context.Context, req capexecution.ExecutionR
 		}
 		return nil, &capprotocol.ExecutionError{Code: capprotocol.CodeInvalidResponse, Message: "runner returned nil result"}
 	}
-	out = &capexecution.ExecuteResult{Data: result.Data, Events: result.Events, GasConsumed: result.GasConsumed}
+	out = &capexecution.ExecuteResult{Data: result.Data, Type: result.Type, Events: result.Events, GasConsumed: result.GasConsumed}
 	if meter != nil {
 		consumed := result.GasConsumed
 		if consumed == 0 {

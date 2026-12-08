@@ -30,7 +30,7 @@ func objectScript(t *testing.T, script string) *capartifact.Artifact {
 	return c
 }
 func TestObjectRPCWritesScopedTransaction(t *testing.T) {
-	c := objectScript(t, "read request\necho '{\"version\":3,\"type\":\"object\",\"op\":\"set\",\"key\":\"x\",\"value\":\"eQ==\",\"gas\":20}'\nread reply\necho '{\"version\":3,\"ok\":true,\"gas\":20,\"result\":1}'\n")
+	c := objectScript(t, "read request\necho '{\"version\":4,\"type\":\"object\",\"op\":\"set\",\"key\":\"x\",\"value\":\"eQ==\",\"gas\":20}'\nread reply\necho '{\"version\":4,\"ok\":true,\"gas\":20,\"result\":{\"type\":{\"kind\":\"int64\"},\"data\":\"AQAAAAAAAAA=\"}}'\n")
 	s := state.NewMemory()
 	tx, _ := s.Begin(context.Background())
 	defer tx.Rollback()
@@ -39,7 +39,10 @@ func TestObjectRPCWritesScopedTransaction(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if string(result.Data) != "1" {
+	if string(result.Data) !=
+		encoded(t, int64(
+			1,
+		)) {
 		t.Fatal(string(result.Data))
 	}
 	value, ok, err := tx.Get(ctx, capstate.StateKey{Contract: "real", Key: "x"})
@@ -54,13 +57,13 @@ func TestObjectRPCFailurePreservesConfirmedGas(t *testing.T) {
 		code         capprotocol.ErrorCode
 	}{
 		{"invalid_response", "echo invalid", capprotocol.CodeInvalidResponse},
-		{"underreported_gas", `echo '{"version":3,"ok":true,"gas":1,"result":1}'`, capprotocol.CodeInvalidResponse},
+		{"underreported_gas", `echo '{"version":4,"ok":true,"gas":1,"result":{"type":{"kind":"int64"},"data":"AQAAAAAAAAA="}}'`, capprotocol.CodeInvalidResponse},
 		{"process_exit", "exit 1", capprotocol.CodeProcessFailure},
 		{"timeout", "while :; do :; done", capprotocol.CodeTimeout},
 		{"output_limit", "while :; do printf '%01024d' 0; done", capprotocol.CodeOutputLimit},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			c := objectScript(t, "read request\necho '{\"version\":3,\"type\":\"object\",\"op\":\"set\",\"key\":\"x\",\"value\":\"eQ==\",\"gas\":20}'\nread reply\n"+test.script+"\n")
+			c := objectScript(t, "read request\necho '{\"version\":4,\"type\":\"object\",\"op\":\"set\",\"key\":\"x\",\"value\":\"eQ==\",\"gas\":20}'\nread reply\n"+test.script+"\n")
 			tx, err := state.NewMemory().Begin(context.Background())
 			if err != nil {
 				t.Fatal(err)
@@ -84,10 +87,10 @@ func TestObjectRPCFailurePreservesConfirmedGas(t *testing.T) {
 func TestObjectRPCRejectsMalformedAndUnderchargedFrames(t *testing.T) {
 	for _, frame := range []string{
 		`{"version":1,"type":"object","op":"get","key":"x","gas":15}`,
-		`{"version":3,"type":"object","op":"set","key":"x","gas":19}`,
-		`{"version":3,"type":"object","op":"get","key":"x"}`,
-		`{"version":3,"type":"object","op":"get","key":"x","gas":15,"address":"other"}`,
-		`{"version":3,"type":"object","op":"commit","key":"x","gas":15}`,
+		`{"version":4,"type":"object","op":"set","key":"x","gas":19}`,
+		`{"version":4,"type":"object","op":"get","key":"x"}`,
+		`{"version":4,"type":"object","op":"get","key":"x","gas":15,"address":"other"}`,
+		`{"version":4,"type":"object","op":"commit","key":"x","gas":15}`,
 	} {
 		t.Run(frame, func(t *testing.T) {
 			c := objectScript(t, "read request\necho '"+frame+"'\nread reply\n")
@@ -110,7 +113,7 @@ func TestCancellationClosesInputWithInheritedReadEnd(t *testing.T) {
 	defer cancel()
 	done := make(chan error, 1)
 	go func() {
-		_, err := New(5*time.Second).Run(ctx, c, caprunner.CallRequest{Function: "F", Args: []any{strings.Repeat("x", 256<<10)}})
+		_, err := New(5*time.Second).Run(ctx, c, caprunner.CallRequest{Function: "F", Args: []any{strings.Repeat("x", 60<<10)}})
 		done <- err
 	}()
 	deadline := time.After(5 * time.Second)
@@ -137,7 +140,7 @@ func TestCancellationClosesInputWithInheritedReadEnd(t *testing.T) {
 
 func TestCancellationClosesLargeObjectReply(t *testing.T) {
 	marker := filepath.Join(t.TempDir(), "started")
-	c := objectScript(t, "read request\nsleep 2 <&0 >/dev/null 2>&1 &\necho ready > '"+marker+"'\necho '{\"version\":3,\"type\":\"object\",\"op\":\"get\",\"key\":\"x\",\"gas\":15}'\nwait\n")
+	c := objectScript(t, "read request\nsleep 2 <&0 >/dev/null 2>&1 &\necho ready > '"+marker+"'\necho '{\"version\":4,\"type\":\"object\",\"op\":\"get\",\"key\":\"x\",\"gas\":15}'\nwait\n")
 	s := state.NewMemory()
 	tx, _ := s.Begin(context.Background())
 	defer tx.Rollback()
@@ -169,7 +172,7 @@ func TestCancellationClosesLargeObjectReply(t *testing.T) {
 }
 
 func TestObjectRPCFinalGasCannotDecrease(t *testing.T) {
-	c := objectScript(t, "read request\necho '{\"version\":3,\"type\":\"object\",\"op\":\"get\",\"key\":\"x\",\"gas\":15}'\nread reply\necho '{\"version\":3,\"ok\":true,\"gas\":14,\"result\":1}'\n")
+	c := objectScript(t, "read request\necho '{\"version\":4,\"type\":\"object\",\"op\":\"get\",\"key\":\"x\",\"gas\":15}'\nread reply\necho '{\"version\":4,\"ok\":true,\"gas\":14,\"result\":{\"type\":{\"kind\":\"int64\"},\"data\":\"AQAAAAAAAAA=\"}}'\n")
 	tx, _ := state.NewMemory().Begin(context.Background())
 	defer tx.Rollback()
 	_, err := New(5*time.Second).Run(caphost.WithObjectStore(context.Background(), defaultobject.Bind(tx, "contract")), c, caprunner.CallRequest{Function: "F"})

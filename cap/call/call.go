@@ -2,6 +2,7 @@ package call
 
 import (
 	"context"
+	binary "github.com/lengzhao/binary"
 
 	caphost "github.com/lengzhao/vm/cap/host"
 	capprotocol "github.com/lengzhao/vm/cap/protocol"
@@ -22,11 +23,12 @@ const (
 // CrossCallRequest carries the call point's inclusive gas and preceding events.
 // It never grants transaction completion or sender/context selection.
 type CrossCallRequest struct {
-	Address     string
-	Function    string
-	Args        []any
-	GasConsumed uint64
-	Events      []caphost.Event
+	Address            string
+	Function           string
+	Args               []capprotocol.Value
+	ExpectedReturnType *binary.Schema
+	GasConsumed        uint64
+	Events             []caphost.Event
 }
 
 type ContractCaller interface {

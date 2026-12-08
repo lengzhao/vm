@@ -2,6 +2,8 @@ package execution_test
 
 import (
 	"context"
+	binary "github.com/lengzhao/binary"
+	"github.com/lengzhao/vm/abi"
 	capcontract "github.com/lengzhao/vm/cap/contract"
 	"testing"
 
@@ -16,7 +18,7 @@ import (
 type capabilities struct{ value []byte }
 
 func (*capabilities) Get(_ context.Context, address string) (*capcontract.Contract, error) {
-	return &capcontract.Contract{Address: address, Artifact: &artifact.Artifact{}}, nil
+	return &capcontract.Contract{Address: address, Artifact: &artifact.Artifact{ABI: &abi.ABI{Version: abi.SchemaVersion, Functions: []abi.Function{{Name: "F", Outputs: []abi.Parameter{{Type: "int64"}}}}}}}, nil
 }
 func (*capabilities) ValidateArtifact(context.Context, *artifact.Artifact) error { return nil }
 func (*capabilities) Run(ctx context.Context, _ *artifact.Artifact, _ runner.CallRequest) (*runner.CallResult, error) {
@@ -27,7 +29,7 @@ func (*capabilities) Run(ctx context.Context, _ *artifact.Artifact, _ runner.Cal
 	if err := o.Set(ctx, "x", []byte("candidate")); err != nil {
 		return nil, err
 	}
-	return &runner.CallResult{Data: []byte(`1`), GasConsumed: 12}, nil
+	return &runner.CallResult{Data: []byte{1, 0, 0, 0, 0, 0, 0, 0}, Type: binary.Schema{Kind: "int64"}, GasConsumed: 12}, nil
 }
 
 type view struct{ value []byte }
@@ -48,7 +50,9 @@ func TestKernelNeedsOnlyExecutionCapabilities(t *testing.T) {
 	}
 	v := &view{}
 	out, err := k.ExecuteTransaction(context.Background(), exec.ExecutionRequest{Address: "a", Function: "F"}, v)
-	if err != nil || string(out.Data) != "1" || string(v.value) != "candidate" {
+	if err != nil || string(out.Data) !=
+		encoded(t, int64(1)) ||
+		string(v.value) != "candidate" {
 		t.Fatal(out, err, string(v.value))
 	}
 }
@@ -58,7 +62,7 @@ func (*capabilities) ValidateContract(context.Context, *capcontract.Contract) er
 type mismatchedBinding struct{ capabilities }
 
 func (*mismatchedBinding) Get(context.Context, string) (*capcontract.Contract, error) {
-	return &capcontract.Contract{Address: "another", Artifact: &artifact.Artifact{}}, nil
+	return &capcontract.Contract{Address: "another", Artifact: &artifact.Artifact{ABI: &abi.ABI{Version: abi.SchemaVersion, Functions: []abi.Function{{Name: "F", Outputs: []abi.Parameter{{Type: "int64"}}}}}}}, nil
 }
 func TestKernelRejectsMismatchedBindingAddress(t *testing.T) {
 	d := &mismatchedBinding{}

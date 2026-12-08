@@ -3,6 +3,7 @@ package abi
 import (
 	"bytes"
 	"fmt"
+	binary "github.com/lengzhao/binary"
 	"go/ast"
 	"go/format"
 	"go/parser"
@@ -42,8 +43,9 @@ type Event struct {
 
 // Parameter represents a function parameter or event field
 type Parameter struct {
-	Name string `json:"name,omitempty"`
-	Type string `json:"type,omitempty"`
+	Name   string         `json:"name,omitempty"`
+	Type   string         `json:"type,omitempty"`
+	Schema *binary.Schema `json:"schema,omitempty"`
 }
 
 // ExtractABI extracts the ABI information from contract code

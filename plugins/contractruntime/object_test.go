@@ -11,7 +11,7 @@ import (
 func TestDefaultObjectRPCAndGas(t *testing.T) {
 	initGas(0)
 	initGas(100)
-	replies := `{"version":3,"ok":true,"exists":true,"value":"dmFsdWU="}` + "\n" + `{"version":3,"ok":true,"exists":false,"value":null}` + "\n" + `{"version":3,"ok":true,"exists":false,"value":null}` + "\n"
+	replies := `{"version":4,"ok":true,"exists":true,"value":"dmFsdWU="}` + "\n" + `{"version":4,"ok":true,"exists":false,"value":null}` + "\n" + `{"version":4,"ok":true,"exists":false,"value":null}` + "\n"
 	var output bytes.Buffer
 	initObjectIO(strings.NewReader(replies), &output)
 	object := DefaultObject()
@@ -40,7 +40,7 @@ func TestDefaultObjectRPCAndGas(t *testing.T) {
 	}
 }
 func TestObjectRejectsMalformedRepliesAndLimits(t *testing.T) {
-	for _, reply := range []string{`{}`, `{"version":1,"ok":true}`, `{"version":3,"ok":false,"error":"failed"}`, `{"version":3,"ok":true,"exists":true,"value":"!"}`, `{"version":3,"ok":true,"exists":true,"value":"eA==","extra":1}`} {
+	for _, reply := range []string{`{}`, `{"version":1,"ok":true}`, `{"version":4,"ok":false,"error":"failed"}`, `{"version":4,"ok":true,"exists":true,"value":"!"}`, `{"version":4,"ok":true,"exists":true,"value":"eA==","extra":1}`} {
 		var output bytes.Buffer
 		initObjectIO(strings.NewReader(reply+"\n"), &output)
 		initGas(0)

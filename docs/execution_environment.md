@@ -10,7 +10,7 @@
 1. AST 安全审查
 2. Gas 注入与入口生成
 3. 默认使用 `go build` 生成本地可执行文件
-4. TinyGo 作为后续可选构建器，不阻塞主链路
+4. TinyGo 通过可选 `builder/tinygo` 接入 WASI 流程，见 [TinyGo](tinygo.md)
 
 ### 2.2 执行
 1. `ProcessRunner` 使用 `exec.CommandContext`

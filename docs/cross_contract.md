@@ -4,7 +4,7 @@
 result, err := contractapi.Call(targetAddress, "Read")
 ```
 
-`Call(address, function, args...) ([]byte, error)` 返回子调用业务结果的 JSON 字节。公开参数仍按 ABI schema v1 的标量规则校验，大整数在宿主转发时使用 json.Number 保留精度。合约不能指定子调用 Sender、区块上下文、Gas 上限或事务。
+`Call(address, function, args...) ([]byte, error)` 返回子调用业务结果的 binary 字节。CallAs[T] 在执行前检查参数和期望返回布局，公开参数使用 ABI v2 的有界类型规则。合约不能指定子调用 Sender、区块上下文、Gas 上限或事务。
 
 ## 一份临时 store，一次发布
 
@@ -22,15 +22,15 @@ result, err := contractapi.Call(targetAddress, "Read")
 - 调用栈中已存在的地址不能再次进入，包含自调用和 A→B→A；B 返回后再顺序调用 B 允许。
 - 子帧的 Sender 为直接调用合约的真实地址，ContractAddress 为真实目标；不使用父帧可覆盖的展示地址充当发送者或存储命名空间。
 - 区块高度/时间沿用最外层值快照，继承根调用截止时间；自定义 Runner 传入新的 context 也不能脱离根调用取消。进程 Runner 自身更短的超时仍生效。
-- 整链最多 1024 个跨合约调用；每个子调用 JSON 结果最多 64 KiB，整链事件 JSON 编码累计最多 1 MiB。保留每进程 1024 次宿主请求、stdout/stderr 各 1 MiB、宿主回复累计 1 MiB 等限制。
+- 整链最多 1024 个跨合约调用；每个子调用 binary 结果最多 64 KiB，整链事件 JSON 编码累计最多 1 MiB。保留每进程 1024 次宿主请求、stdout/stderr 各 1 MiB、宿主回复累计 1 MiB 等限制。
 
 默认 Object 的字段命名空间始终绑定当前实际执行地址。Call 是一个独立的 `capcall.ContractCaller` 能力，和 ObjectStore 一起按帧注入 Runner context；它们不暴露 Commit/Rollback，不注册成全局共享插件。
 
 ## 共享 Gas
 
-Call 在发请求前扣固定 10 Gas，并报告调用点已用量（含之前的子调用）。宿主只给新子帧剩余预算。子帧消耗包含自身入口、函数/循环、API 和后续子树；回复带实际子树消耗，父 runtime 再扣同一数量，最终只将根帧累计量计入根计量器一次。
+Call 在发请求前扣固定 12 Gas，加上实际编解码费用，并报告调用点已用量（含之前的子调用）。宿主只给新子帧剩余预算。子帧消耗包含自身入口、函数/循环、API 和后续子树；回复带实际子树消耗，父 runtime 再扣同一数量，最终只将根帧累计量计入根计量器一次。
 
-宿主同时验证调用点单调下界、最终 Gas 不少报、加法不溢出以及剩余预算。剩余量为零或不足入口 Gas 时直接 OOG，不会把 0 作为无限额传给子帧。失败也不恢复已使用预算；整个临时 store 会丢弃。静态 Gas 画像只计 Call 的固定成本，无法预估目标子树，仍是启发式值；DryRun 才测量给定输入与状态的一次整链执行。
+宿主同时验证调用点单调下界、最终 Gas 不少报、加法不溢出以及剩余预算。剩余量为零或不足入口 Gas 时直接 OOG，不会把 0 作为无限额传给子帧。失败也不恢复已使用预算；整个临时 store 会丢弃。包含 Call 的源码需要 DryRun 估算，以测量给定输入与状态的一次整链执行。
 
 ## 事件顺序
 
@@ -38,18 +38,8 @@ Call 在发请求前扣固定 10 Gas，并报告调用点已用量（含之前�
 
 ## 协议与错误
 
-协议 v3 新增 Call 帧：
+协议 v4 使用 typed binary Value 传递参数和结果；CallAs 请求携带 expectedReturnType，宿主在执行子调用前将其与目标 ABI 比较。字段细节见 [调用协议](call_protocol.md)。无业务返回值使用 unit，而不是 JSON null。
 
-```json
-{"version":3,"type":"call","address":"contract_target","function":"Read","args":[],"gas":21,"events":[]}
-```
+未知字段/版本、缺失 Gas、无效类型或 payload、无权限上下文字段和少报消耗均拒绝。子调用错误保留原始 code/cause；CallAs 的本地解码失败同样锁存，不能提交子树写入。
 
-回复中的 result 是子调用 JSON 字节的 base64，gas 是子树实际消耗：
-
-```json
-{"version":3,"ok":true,"result":"Nw==","gas":11}
-```
-
-Object 消息和最终结果也使用协议 3；未知字段/版本、缺失 Gas、无效参数结构、无权限的上下文字段和少报消耗均拒绝。子调用错误由宿主保留原始 code/cause；新增 `CALL_FAILURE`（通道、本地失败或整链调用资源限制）、`CALL_DEPTH_EXCEEDED`、`REENTRANCY`。错误文本不作为程序判断依据。
-
-当前规则：`contract-runtime-v4-host-api`、`go-gas-v4-host-api`、`pipeline-v16-host-api`、`go-development-v4-host-api` / `go-deterministic-v4-host-api`。ABI/Profile schema 仍为 1。Call runtime 源码进入内嵌、缓存及清单摘要；旧产物需重新编译部署，没有旧协议兼容路径。
+当前规则：ABI v2、协议 v4、Gas profile v2、contract-runtime-v5-binary-codec、go-gas-v5-binary-codec、go-compiler-v5-binary-codec、go-development-v5-binary-codec / go-deterministic-v5-binary-codec。源码快照进入缓存和清单摘要；旧产物需要重新编译部署。

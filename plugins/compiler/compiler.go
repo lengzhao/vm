@@ -131,6 +131,9 @@ func (c *Compiler) Compile(ctx context.Context, sourceCode string) (*capartifact
 	if tc.GOOS != c.target.OS || tc.GOARCH != c.target.Arch {
 		return nil, fmt.Errorf("builder target mismatch: requested %s/%s, got %s/%s", c.target.OS, c.target.Arch, tc.GOOS, tc.GOARCH)
 	}
+	if prepared.IntegerBits != 0 && prepared.IntegerBits != tc.IntegerBits {
+		return nil, fmt.Errorf("source policy integer model mismatch: reviewed %d-bit, builder %d-bit", prepared.IntegerBits, tc.IntegerBits)
+	}
 	if tc.CGOEnabled {
 		return nil, fmt.Errorf("CGO-enabled builder is unsupported by the contract runtime")
 	}
@@ -139,7 +142,7 @@ func (c *Compiler) Compile(ctx context.Context, sourceCode string) (*capartifact
 	}
 	build := capartifact.ArtifactBuild{
 		CompilerVersion: compilerBuildID,
-		Toolchain:       capartifact.ArtifactToolchain{CGOEnabled: tc.CGOEnabled, BuilderID: tc.Recipe, Version: tc.Version, BinarySHA256: tc.BinarySHA256, GOOS: tc.GOOS, GOARCH: tc.GOARCH, ContainerImage: tc.Image, Flags: append([]string(nil), tc.Flags...)},
+		Toolchain:       capartifact.ArtifactToolchain{IntegerBits: tc.IntegerBits, CGOEnabled: tc.CGOEnabled, BuilderID: tc.Recipe, Version: tc.Version, BinarySHA256: tc.BinarySHA256, GOOS: tc.GOOS, GOARCH: tc.GOARCH, ContainerImage: tc.Image, Flags: append([]string(nil), tc.Flags...)},
 		RuntimeVersion:  capartifact.ArtifactRuntimeVersion, GasVersion: capartifact.ArtifactGasVersion,
 		RuntimeSHA256: artifact.RuntimeDigest(), SourceSHA256: artifact.Digest([]byte(sourceCode)),
 		InjectedSHA256: artifact.Digest([]byte(gasInjectedCode)), EntrySHA256: artifact.Digest([]byte(entryCode)),
@@ -190,7 +193,6 @@ func (c *Compiler) buildExecutable(parent context.Context, tc capbuilder.Toolcha
 	files := contractruntime.SourceFiles()
 	files["contract.go"] = normalized
 	files["entry.go"] = entryCode
-	files["go.mod"] = "module github.com/lengzhao/vm\n\ngo 1.22\n"
 	for name, source := range files {
 		path := filepath.Join(buildDir, filepath.FromSlash(name))
 		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {

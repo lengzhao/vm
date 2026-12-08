@@ -1,3 +1,3 @@
 package compiler
 
-const compilerBuildID = "pipeline-v16-host-api"
+const compilerBuildID = "go-compiler-v5-binary-codec"

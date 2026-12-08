@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	binary "github.com/lengzhao/binary"
 	"os"
 	"reflect"
 	"time"
@@ -109,7 +110,11 @@ func run(ctx context.Context, cfg assembly.Config) (err error) {
 	if !reflect.DeepEqual(result, replay) {
 		return fmt.Errorf("replayed receipts differ")
 	}
-	fmt.Printf("read=%s; reopened and replayed %d receipts\n", result[1].Result.Data, len(replay))
+	var read string
+	if err := binary.NewCodec(nil).Unmarshal(result[1].Result.Data, &read); err != nil {
+		return err
+	}
+	fmt.Printf("read=%s; reopened and replayed %d receipts\n", read, len(replay))
 	return nil
 }
 func validate(items []capbatch.BatchItemResult) error {
@@ -124,7 +129,11 @@ func validate(items []capbatch.BatchItemResult) error {
 			return fmt.Errorf("item %d has no result", i)
 		}
 	}
-	if string(items[1].Result.Data) != `"hello"` {
+	var value string
+	if e := binary.NewCodec(nil).Unmarshal(items[1].Result.Data, &value); e != nil {
+		return e
+	}
+	if value != "hello" {
 		return fmt.Errorf("unexpected read: %s", items[1].Result.Data)
 	}
 	return nil

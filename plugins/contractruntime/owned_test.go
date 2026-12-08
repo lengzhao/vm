@@ -11,7 +11,7 @@ import (
 func TestOwnedObjectWireAndGas(t *testing.T) {
 	initGas(0)
 	var wire bytes.Buffer
-	replies := strings.Repeat("{\"version\":3,\"ok\":true,\"exists\":false,\"value\":null,\"owner\":\"alice\"}\n", 5)
+	replies := strings.Repeat("{\"version\":4,\"ok\":true,\"exists\":false,\"value\":null,\"owner\":\"alice\"}\n", 5)
 	initObjectIO(strings.NewReader(replies), &wire)
 	o, e := CreateObject("x")
 	if e != nil {
@@ -44,7 +44,7 @@ func TestOwnedObjectWireAndGas(t *testing.T) {
 func TestOwnedIDEncodingAndDefaultSeparation(t *testing.T) {
 	initGas(0)
 	var wire bytes.Buffer
-	initObjectIO(strings.NewReader(`{"version":3,"ok":true,"exists":false,"value":null,"owner":"alice"}`+"\n"), &wire)
+	initObjectIO(strings.NewReader(`{"version":4,"ok":true,"exists":false,"value":null,"owner":"alice"}`+"\n"), &wire)
 	if _, _, e := OpenObject("").Get("k"); e == nil || wire.Len() != 0 {
 		t.Fatal("empty ID reached default object", e)
 	}

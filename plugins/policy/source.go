@@ -15,10 +15,14 @@ type Source struct {
 	Reviewer       cappolicy.SecurityReviewer
 	EnableSecurity bool
 	Deterministic  bool
+	IntBits        int
 }
 
 func (p *Source) ID() string {
 	if p.Deterministic {
+		if p.IntBits == 32 {
+			return DeterministicPolicyVersion + "-int32"
+		}
 		return DeterministicPolicyVersion
 	}
 	return developmentSourcePolicy
@@ -40,19 +44,33 @@ func (p *Source) Review(source string) error {
 	return nil
 }
 
-const developmentSourcePolicy = "go-development-v4-host-api"
+const developmentSourcePolicy = "go-development-v5-binary-codec"
 
 type Options struct {
 	EnableSecurity bool
 	Deterministic  bool
+	IntBits        int
 }
 
 func NewSource(o Options, reviewer cappolicy.SecurityReviewer) (*Source, error) {
+	if o.IntBits != 0 && o.IntBits != 32 && o.IntBits != 64 {
+		return nil, fmt.Errorf("intBits must be 32 or 64")
+	}
 	if reviewer == nil && (o.EnableSecurity || o.Deterministic) {
 		return nil, fmt.Errorf("source policy reviewer required")
 	}
-	return &Source{Reviewer: reviewer, EnableSecurity: o.EnableSecurity, Deterministic: o.Deterministic}, nil
+	return &Source{Reviewer: reviewer, EnableSecurity: o.EnableSecurity, Deterministic: o.Deterministic, IntBits: o.IntBits}, nil
 }
 func (p *Source) Guarantees() capartifact.PolicyGuarantees {
 	return capartifact.PolicyGuarantees{Deterministic: p.Deterministic}
+}
+
+func (p *Source) IntegerBits() int {
+	if !p.Deterministic {
+		return 0
+	}
+	if p.IntBits == 32 {
+		return 32
+	}
+	return 64
 }

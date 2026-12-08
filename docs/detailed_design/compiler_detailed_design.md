@@ -5,7 +5,7 @@
 
 ## 1. 概述
 
-`ContractCompiler` 负责把合约源码变成可执行产物。当前默认构建器是 **`go build`**；TinyGo 为后置可选适配。
+`ContractCompiler` 负责把合约源码变成可执行产物。当前默认构建器是 **`go build`**；TinyGo 可通过独立 `builder/tinygo` 接入。
 
 ## 2. 流水线
 

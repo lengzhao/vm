@@ -75,6 +75,14 @@ func (s *callSession) run(ctx context.Context, contract *capartifact.Artifact, a
 	if err := s.failure(); err != nil {
 		return nil, err
 	}
+	values, e := capprotocol.EncodeValues(args, nil)
+	if e != nil {
+		return nil, s.fail(callError(capprotocol.CodeInvalidArguments, e.Error()))
+	}
+	if e = checkABI(contract, function, values, nil); e != nil {
+		return nil, s.fail(e)
+	}
+	args = valueArgs(values)
 	f := &callFrame{session: s, address: address, stack: stack, cc: cc}
 	if cc.GasLimit != nil {
 		f.limit = *cc.GasLimit
@@ -129,10 +137,13 @@ func (s *callSession) run(ctx context.Context, contract *capartifact.Artifact, a
 			result.GasConsumed = f.floor
 		}
 		if err == nil {
+			err = checkResult(contract, function, capprotocol.Value{Type: result.Type, Data: result.Data})
+		}
+		if err == nil {
 			err = s.events(result.Events)
 			f.events = append(f.events, result.Events...)
 		}
-		result = &caprunner.CallResult{Data: result.Data, RawResult: result.RawResult, GasConsumed: result.GasConsumed, Events: f.events, Stdout: result.Stdout, Stderr: result.Stderr}
+		result = &caprunner.CallResult{Data: result.Data, Type: result.Type, GasConsumed: result.GasConsumed, Events: f.events, Stdout: result.Stdout, Stderr: result.Stderr}
 	}
 	if err != nil {
 		err = s.fail(err)
@@ -201,13 +212,16 @@ func (f *callFrame) Call(ctx context.Context, req capcall.CrossCallRequest) (*ca
 	if err != nil {
 		return reject(err)
 	}
+	if err := checkABI(contract.Artifact, req.Function, req.Args, req.ExpectedReturnType); err != nil {
+		return reject(err)
+	}
 	childCC := *f.cc
 	sender, address := caphost.Address(f.address), caphost.Address(req.Address)
 	childCC.Sender = &sender
 	childCC.ContractAddress = &address
 	childCC.GasLimit = &remaining
 	stack := append(append([]string(nil), f.stack...), req.Address)
-	result, err := s.run(childCtx, contract.Artifact, req.Address, req.Function, req.Args, &childCC, stack)
+	result, err := s.run(childCtx, contract.Artifact, req.Address, req.Function, valueArgs(req.Args), &childCC, stack)
 	if result != nil {
 		if result.GasConsumed > ^uint64(0)-req.GasConsumed {
 			return reject(callError(capprotocol.CodeGasLimitExceeded, "cross-contract gas overflow"))
@@ -223,11 +237,19 @@ func (f *callFrame) Call(ctx context.Context, req capcall.CrossCallRequest) (*ca
 	if result == nil {
 		return reject(callError(capprotocol.CodeInvalidResponse, "nil child result"))
 	}
-	if len(result.Data) > capcall.MaxCrossResultBytes || (len(result.Data) > 0 && !json.Valid(result.Data)) {
+	if len(result.Data) > capcall.MaxCrossResultBytes {
 		return reject(callError(capprotocol.CodeInvalidResponse, "invalid or oversized child JSON result"))
 	}
 	f.events = append(f.events, result.Events...)
-	return &caprunner.CallResult{Data: result.Data, GasConsumed: result.GasConsumed}, nil
+	return &caprunner.CallResult{Data: result.Data, Type: result.Type, GasConsumed: result.GasConsumed}, nil
 }
 
 var _ capcall.ContractCaller = (*callFrame)(nil)
+
+func valueArgs(values []capprotocol.Value) []any {
+	out := make([]any, len(values))
+	for i, v := range values {
+		out[i] = v
+	}
+	return out
+}

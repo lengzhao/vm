@@ -54,7 +54,10 @@ func TestCompileCancellationStopsBuildWithoutPublishing(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	done := make(chan error, 1)
-	go func() { _, err := c.Compile(ctx, "package main\nfunc Add(a,b int)int{return a+b}\n"); done <- err }()
+	go func() {
+		_, err := c.Compile(ctx, "package main\n\nfunc Add(a, b int64) int64 { return a + b }\n")
+		done <- err
+	}()
 	// Startup under the race runtime is separate from cancellation latency.
 	// Synchronize on the child signal; keep the 500ms cancellation assertion.
 	deadline := time.After(5 * time.Second)
@@ -105,7 +108,7 @@ func TestCustomDeterministicPolicyUsesHermeticBuild(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	result, err := c.Compile(context.Background(), "package main\nfunc Add(a,b int)int{return a+b}\n")
+	result, err := c.Compile(context.Background(), "package main\n\nfunc Add(a, b int64) int64 { return a + b }\n")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -133,7 +136,7 @@ func TestCompileRejectsActualToolchainMismatchBeforeBuild(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = c.Compile(context.Background(), "package main\nfunc Add(a,b int)int{return a+b}\n")
+	_, err = c.Compile(context.Background(), "package main\n\nfunc Add(a, b int64) int64 { return a + b }\n")
 	if err == nil || !strings.Contains(err.Error(), "toolchain") {
 		t.Fatalf("expected toolchain mismatch, got %v", err)
 	}
@@ -163,7 +166,7 @@ func TestExplicitToolchainAndAmbientEnvironment(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	source := "package main\nfunc Add(a,b int)int{return a+b}\n"
+	source := "package main\n\nfunc Add(a, b int64) int64 { return a + b }\n"
 	first, err := c.Compile(context.Background(), source)
 	if err != nil {
 		t.Fatal(err)
@@ -203,7 +206,7 @@ func TestToolchainProbeCancellation(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	done := make(chan error, 1)
-	go func() { _, err := c.Compile(ctx, "package main\nfunc Add()int{return 1}\n"); done <- err }()
+	go func() { _, err := c.Compile(ctx, "package main\n\nfunc Add() int64 { return 1 }\n"); done <- err }()
 	deadline := time.After(5 * time.Second)
 	for {
 		if _, err := os.Stat(marker); err == nil {

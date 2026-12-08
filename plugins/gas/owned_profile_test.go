@@ -24,9 +24,11 @@ func TestOwnedObjectStaticCosts(t *testing.T) {
 			if p.Functions["Run"].APICalls[tc.api] != 1 {
 				t.Fatalf("missing %s: %+v", tc.api, p.Functions["Run"])
 			}
-			got, b, e := EstimateFromProfile(p, "Run", 0)
-			if e != nil || got != 11+tc.cost || b["api"] != tc.cost {
-				t.Fatalf("estimate=%d breakdown=%v err=%v", got, b, e)
+			if gasAPITable[tc.api] != tc.cost {
+				t.Fatal("wrong API charge")
+			}
+			if _, _, e := EstimateFromProfile(p, "Run", 0); e == nil {
+				t.Fatal("string codec cost must require dry run")
 			}
 		})
 	}

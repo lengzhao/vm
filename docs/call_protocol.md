@@ -1,67 +1,43 @@
-# ABI v1 与调用协议 v3
+# ABI v2 与调用协议 v4
 
-本项目当前只支持 ABI schema v1 和调用协议 v3。没有兼容旧格式的分支；旧产物、缺失版本或未知版本必须重新编译部署。
+当前只支持 ABI v2、协议 v4。旧产物需要重新编译部署，不自动探测或兼容 JSON 业务结果。
 
-## ABI 类型契约
+## 业务类型
 
-`abi.ExtractABI` 描述源文件中的公开包级函数，并保留 Go 类型语法（例如 `[3]int`、`<-chan int`、`...bool`）。描述能力不代表可直接调用。
+公开函数支持固定宽度整数、bool、UTF-8 string、数组、切片和结构体；byte/rune 分别归一为 uint8/int32，命名类型按布局归一。只允许一个业务返回值，可附末尾 error；多项结果使用显式 struct。无业务返回值以 unit 类型和空 payload 表示。error 是状态，不编码到 payload。
 
-`abi.ExtractCallableABI`、`VMEngine.GenerateABI` 和 Compile 共享可调用签名校验：
+禁止 int/uint/uintptr、浮点、map、interface、指针、递归类型、自定义 BinaryMarshaler/BinaryUnmarshaler，以及任何 binary 标签。结构体字段必须全部导出，不允许嵌入字段。公开泛型函数仍拒绝，SDK 的泛型辅助函数可供合约内部使用。
 
-- 标量：bool、string、int/int8/int16/int32/int64、uint/uint8/uint16/uint32/uint64、byte、rune、float32/float64。
-- 允许零个、一个或多个标量返回值。公开复合类型、命名类型与泛型不支持，直接返回 UNSUPPORTED_ABI。
-- 仅允许最后一个返回值为 error；error 表示状态，不属于业务数据。非 nil 时返回 CONTRACT_ERROR；nil 时剔除末位 error，再编码业务返回值。
-- 包级重定义预声明名称会被拒绝，以免覆盖入口依赖的 bool/string/any/len/true/nil 等含义。入口导入与局部变量使用 __vm 内部名称，合约参数 req/err/result/_ 不产生冲突。
-- RequireDeterminism 在这份类型集合上继续收紧，例如拒绝浮点，详见确定性策略文档。
+`abi.ExtractCallableABI` 用 go/types 解析签名并记录 schema；Compile 与 GenerateABI 共享同一校验。字段按声明顺序，schema 比较包含字段名，包路径/类型别名不参与身份比较。字段重排/增删/改类型需要迁移；Object 的 raw 字节不包含类型身份，不应尝试从字节猜测类型。
 
-ABI JSON 顶层必须包含 `"version":1`。协议版本保存在 cap/artifact.Artifact 及代码仓库 code.json 元数据的 ProtocolVersion 字段；存储读取、代码 validator 和 Runner 都检查版本。B3 的[产物清单](artifact_manifest.md)另外校验二进制、ABI 与元数据摘要；标签和摘要都不代替来源认证。
+## binary payload
 
-## 请求
+直接依赖 [lengzhao/binary v0.4.0](https://github.com/lengzhao/binary/releases/tag/v0.4.0) 的严格有界入口；VM 不维护库源码副本。整数为固定宽度小端；string/[]byte/slice 为 uint32 小端长度加内容。普通数组不带长度，[N]byte 带长度并严格要求等于 N。nil 和空 slice 编码相同，解码归一为空 slice。
+
+JSON 只作传输外壳，每个参数和结果是 `{type, data}`：type 为递归布局，data 为 binary 字节的标准 base64。主机 Go API 的 Args 接受具体类型，例如 `int64(10)`，不能用默认 int、json.Number 或 float64 代替。
 
 ```json
-{"version":3,"function":"Add","args":[10,20]}
+{"version":4,"function":"Add","args":[{"type":{"kind":"int64"},"data":"CgAAAAAAAAA="},{"type":{"kind":"int64"},"data":"FAAAAAAAAAA="}]}
 ```
 
-function 是公开包级函数名。args 必须是数组，数量与 ABI 严格一致。标量值必须使用对应 JSON 原生类型：整数/浮点使用数字，bool 使用布尔，string 使用字符串。
-
-null、数值字符串、溢出整数、缺参和多参均返回 INVALID_ARGUMENTS。不隐式转换类型。Go 调用方应使用 int64/uint64/json.Number 传递大整数，避免在发送前就经过 float64 丢失精度。
-
-请求以一行 JSON 发送，最多 1 MiB（不含结尾换行）。未知字段、多条请求或非法结构返回 INVALID_REQUEST。Runner 自动给 Go CallRequest 加入当前协议版本；直接调用产物的客户端必须显式填写 version。
-
-## 响应
-
-成功：
+成功响应示例（gas 由实际执行决定）：
 
 ```json
-{"version":3,"ok":true,"result":30,"gas":11}
+{"version":4,"ok":true,"result":{"type":{"kind":"int64"},"data":"HgAAAAAAAAA="},"gas":820}
 ```
 
-失败：
+协议仍要求单条请求/响应、明确版本、ok 和 gas；未知字段、非法状态、截断或尾随数据均拒绝。输入和每个输出流最多 1 MiB。宿主在执行前对照目标 ABI 检查参数布局；CallAs 另外检查期望返回布局。Runner 返回的数据也会再次与 ABI 和 payload 规范校验。
 
-```json
-{"version":3,"ok":false,"code":"INVALID_ARGUMENTS","error":"wrong argument count for Add","gas":10}
-```
+执行结果 `Data` 是 binary 原字节，`Type` 描述结果布局；`RawResult` 已移除。宿主使用同一严格 codec 解码，不再 `json.Unmarshal(result.Data, ...)`。事件仍独立使用有界 JSON，通用事件数值使用 json.Number 保留精度。
 
-version、ok、gas 必填。仅允许一个 JSON 响应，未知字段与矛盾状态均拒绝。失败必须有已知 code 和非空 error，不能夹带业务结果；成功不能包含错误码或错误文本。
+## 资源、Gas 与失败
 
-业务返回值：无返回值/仅 nil error → null；单值 → 标量；多值 → 数组。NaN/Inf 或其他不能编码的结果/事件返回 INVALID_RESULT，不再悄悄丢失响应。
+单值和每次调用参数合计最多 64 KiB；最多 256 参数；深度 32；值节点 65536；类型节点 4096；每结构体字段 256；类型描述预算 16 KiB；逻辑分配预算 1 MiB。预算共享于同一次参数编码，计费与限制在扫描/分配前执行。实际预算按遍历次数累计，可能先于其他上限耗尽。
 
-通用 JSON 数值在 Runner 中解码为 json.Number，因此返回值和事件保留 uint64/int64 精度。每个输出流最多 1 MiB，超限取消直接进程。最终响应前可包含受控 Object / Call 请求帧，由 Runner 处理后剥离；宿主回复与帧限制见 [Object 协议](object_runtime.md)。
+编解码错误会锁存，即使合约忽略 error，整条调用树也无法提交。类型不符、非法编码、资源超限、业务错误、panic、OOG、取消和宿主错误都回滚；失败结果清空 Data/Events，保留已获得的 Gas 诊断。
 
-## 稳定错误码
+编解码失败还保留独立稳定分类 UNSUPPORTED_TYPE、INVALID_ENCODING、CODEC_LIMIT_EXCEEDED。直接返回或忽略编解码错误均保留该分类；Gas 超限仍优先归为 GAS_LIMIT_EXCEEDED。
 
-合约响应可能返回 INVALID_REQUEST、INVALID_ARGUMENTS、UNKNOWN_FUNCTION、CONTRACT_ERROR、CONTRACT_PANIC、GAS_LIMIT_EXCEEDED、UNSUPPORTED_VERSION、INVALID_RESULT。
+其他稳定分类包括 INVALID_REQUEST、INVALID_ARGUMENTS、UNKNOWN_FUNCTION、CONTRACT_ERROR、CONTRACT_PANIC、GAS_LIMIT_EXCEEDED、UNSUPPORTED_VERSION、INVALID_RESULT、INVALID_RESPONSE、PROCESS_FAILURE、CALL_FAILURE、CALL_DEPTH_EXCEEDED、REENTRANCY、STATE_FAILURE、STATE_CONFLICT 等。通过 errors.As 检查 ExecutionError.Code，不以诊断文字分支。
 
-宿主还区分 INVALID_RESPONSE、EXECUTION_TIMEOUT、EXECUTION_CANCELED、OUTPUT_LIMIT_EXCEEDED、PROCESS_FAILURE，以及函数签名校验的 UNSUPPORTED_ABI、产物完整性校验的 ARTIFACT_INTEGRITY 、部署地址已有不同或损坏记录的 DEPLOYMENT_CONFLICT，以及状态后端错误 STATE_FAILURE 和事务提交冲突 STATE_CONFLICT，以及跨合约 CALL_FAILURE、CALL_DEPTH_EXCEEDED、REENTRANCY。构建、存储、源码安全审查仍保留各自的错误原因；本节不承诺把所有文件系统和编译错误都改成执行错误。
-
-Go 调用方使用 errors.As 获取 *vm.ExecutionError 并比较 Code。Unwrap 保留底层原因；取消和超时可分别用 errors.Is(err, context.Canceled / context.DeadlineExceeded) 检查。诊断文本不作为程序分支依据。
-
-Gas 超限由运行时专用 GasLimitError 标识；普通 panic 的文本即使相同，也分类为 CONTRACT_PANIC。
-
-## 事件描述
-
-静态 ABI 只收集真实导入绑定的 contractapi.Log，支持普通别名、字符串字面量和直接字符串常量。局部对象的同名 Log 不被误识别。
-
-简单参数、显式类型和转换可以推断字段类型；无法静态确认时记录 unknown。动态事件名、帮助函数中的间接事件不保证出现在静态 ABI 中。ExecuteResult.Events 才是一次调用实际事件的依据；Engine 仅在成功提交后返回事件；失败调用清除数据/事件，DryRun 不发布事件。直接 Runner 的原始事件仅供诊断。
-
-跨合约调用帧、共享 Gas 与事件顺序见 [跨合约协议](cross_contract.md)。
+SDK 用法见 [确定性编解码](binary_codec.md)，调用树规则见 [跨合约调用](cross_contract.md)。
