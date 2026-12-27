@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/lengzhao/pluginkit"
 	"github.com/lengzhao/pluginkit/build"
 
 	capapp "github.com/lengzhao/vm/cap/app"
@@ -34,14 +35,8 @@ func Build(ctx context.Context, cfg Config) (*Runtime, error) {
 	if cfg.Root == "" || len(cfg.Plugins) == 0 {
 		return nil, fmt.Errorf("root and plugins required")
 	}
-	if ctx == nil {
-		ctx = context.Background()
-	}
-	engine, result, err := build.Build[capapp.App](ctx, cfg.Plugins, cfg.Root)
-	if err != nil {
-		return nil, err
-	}
-	return start(ctx, engine, result)
+	_, rt, err := BuildAs[capapp.App](ctx, cfg)
+	return rt, err
 }
 
 func start(ctx context.Context, e capapp.App, result *build.Result) (*Runtime, error) {
@@ -49,10 +44,14 @@ func start(ctx context.Context, e capapp.App, result *build.Result) (*Runtime, e
 	for _, instance := range result.Instances {
 		err := ctx.Err()
 		if err == nil {
-			if s, ok := instance.Value.(Starter); ok {
+			switch s := instance.Value.(type) {
+			case Starter:
 				// Include the attempted instance: Start may acquire resources before failing.
 				rt.shutdown = append(rt.shutdown, instance)
 				err = s.Start(ctx)
+			case pluginkit.Preparer:
+				rt.shutdown = append(rt.shutdown, instance)
+				err = s.Prepare(ctx)
 			}
 		}
 		if err == nil {
@@ -92,8 +91,11 @@ func (r *Runtime) Stop(ctx context.Context) error {
 		i := len(r.shutdown) - 1
 		instance := r.shutdown[i]
 		var err error
-		if stopper, ok := instance.Value.(Stopper); ok {
+		switch stopper := instance.Value.(type) {
+		case Stopper:
 			err = stopper.Stop(ctx)
+		case pluginkit.Closer:
+			err = stopper.Close(ctx)
 		}
 		if err != nil {
 			wrapped := fmt.Errorf("stop plugin %q: %w", instance.ID, err)
@@ -127,4 +129,23 @@ func BuildAs[T any](ctx context.Context, cfg Config) (T, *Runtime, error) {
 		return zero, nil, err
 	}
 	return root, rt, nil
+}
+
+// BuildInto binds a graph to the JSON-tagged fields of a consumer struct.
+// Every top-level entry is a field. Use BuildAs for a single reachable root.
+// No partially prepared services escape on failure.
+func BuildInto[T any](ctx context.Context, plugins map[string]any) (T, *Runtime, error) {
+	var target, zero T
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	result, err := build.BuildInto(ctx, plugins, &target)
+	if err != nil {
+		return zero, nil, err
+	}
+	rt, err := start(ctx, nil, result)
+	if err != nil {
+		return zero, nil, err
+	}
+	return target, rt, nil
 }

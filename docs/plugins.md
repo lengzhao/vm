@@ -46,9 +46,15 @@ policy/artifact 校验代码完整性、策略与保证；deployment/validator �
 
 执行内核仅使用 ReadWriter，不能通过类型断言取得事务完成权；executor 和 batch 管理提交与回滚。对象默认绑定属于 objects。并行与恢复必须共享状态和执行内核。
 
+## 独立预设和多能力装配
+
+`assembly.PolicyPlugins` 创建一组全新的安全检查和源码策略节点。`CompilerConfig` 只生成编译图，`ExecutionConfig` 只生成有状态执行图，`DefaultConfig` 将两组节点连接到同一策略，并补齐部署、查询与应用入口。每次生成都独立分配配置。宿主显式导入选用的插件。
+
+单根按依赖可达性使用 `BuildAs[T]`。需要同时持有多项能力时，使用 `assembly.BuildInto[T](ctx, plugins)`，T 为带 JSON 标签的结构体值。每个顶层配置项必须对应字段，依赖引用同一个 ID 时共享实例。它复用 PluginKit 的 `build.BuildInto`，装配或启动失败只返回 T 的零值。成功后由调用方停止返回的 Runtime。见 [外部包示例](../assembly/typed_test.go)。
+
 ## 生命周期与验证
 
-构造不启动工具链、容器或数据库。整图类型检查后才 Start；失败逆序清理。Runtime.Stop(ctx) 逆序停止；取消保留待处理项，重试不会重复停止成功项。业务 context 贯穿构建、部署、读取与执行。
+构造不启动工具链、容器或数据库。VM 优先使用 Start 和 Stop，缺少对应方法时分别使用 PluginKit 的 Prepare 和 Close。每个阶段只调用一个方法。包装器只释放自己创建的资源，依赖由图统一释放。整图类型检查后才 Start；失败逆序清理。Runtime.Stop(ctx) 逆序停止；取消保留待处理项，重试不会重复停止成功项。业务 context 贯穿构建、部署、读取与执行。
 
 扩展测试使用只实现消费方所需接口的插件。验证命令顺序运行，避免两套真实构建重叠：
 
