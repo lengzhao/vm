@@ -23,6 +23,7 @@ const (
 // CrossCallRequest carries the call point's inclusive gas and preceding events.
 // It never grants transaction completion or sender/context selection.
 type CrossCallRequest struct {
+	ViewOnly           bool // Require a validated View target, even from a Write frame.
 	Address            string
 	Function           string
 	Args               []capprotocol.Value

@@ -83,3 +83,27 @@ func TestDigestRejectsSpecialFilesAndHonorsCancellation(t *testing.T) {
 		t.Fatal("non-executable accepted")
 	}
 }
+
+func TestProfileDomains(t *testing.T) {
+	a := artifacttest.Seal(t, &capartifact.Artifact{ProtocolVersion: capprotocol.ProtocolVersion})
+	m := a.Manifest
+	compiler, runtime := artifact.ProfileIDs(a)
+	if compiler == runtime || compiler != m.CompilerProfileID || runtime != m.RuntimeProfileID {
+		t.Fatal("missing profile binding")
+	}
+	m.Build.SourceSHA256 = artifact.Digest([]byte("other"))
+	if c, r := artifact.ProfileIDs(a); c != compiler || r != runtime {
+		t.Fatal("source leaked into profiles")
+	}
+	m.Build.Toolchain.Flags = []string{"-trimpath"}
+	if c, r := artifact.ProfileIDs(a); c == compiler || r != runtime {
+		t.Fatal("flags must change only compiler profile")
+	}
+	m.Build.RuntimeSHA256 = artifact.Digest([]byte("changed SDK"))
+	if _, r := artifact.ProfileIDs(a); r == runtime {
+		t.Fatal("runtime dependency missing")
+	}
+	m.CompilerProfileID = runtime
+	a.ManifestSHA256, _ = artifact.JSONDigest(m)
+	expectCode(t, artifact.Validate(context.Background(), a), capartifact.CodeArtifactIntegrity)
+}

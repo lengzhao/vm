@@ -680,7 +680,7 @@ func abiPlaceholder() *abi.ABI {
 	return &abi.ABI{Version: abi.SchemaVersion,
 		PackageName: "test",
 		Functions: []abi.Function{
-			{Name: "TestFunc"},
+			{View: new(bool), Name: "TestFunc"},
 		},
 	}
 }

@@ -1,12 +1,17 @@
 package policy
 
 import (
+	"errors"
 	"fmt"
 	"go/parser"
 	"go/token"
+	"strconv"
 
+	"github.com/lengzhao/vm/abi"
 	capartifact "github.com/lengzhao/vm/cap/artifact"
+	cc "github.com/lengzhao/vm/cap/compiler"
 	cappolicy "github.com/lengzhao/vm/cap/policy"
+	"github.com/lengzhao/vm/cap/protocol"
 	"github.com/lengzhao/vm/plugins/security"
 )
 
@@ -28,15 +33,39 @@ func (p *Source) ID() string {
 	return developmentSourcePolicy
 }
 func (p *Source) Review(source string) error {
-	file, err := parser.ParseFile(token.NewFileSet(), "", source, parser.AllErrors|parser.ParseComments)
+	fs := token.NewFileSet()
+	file, err := parser.ParseFile(fs, "", source, parser.AllErrors|parser.ParseComments)
 	if err != nil {
-		return err
+		return &cc.SourceError{Code: cc.SourceSyntax, Cause: err}
 	}
 	if err := security.ReviewRuntimeBoundary(file); err != nil {
-		return err
+		if violation, ok := err.(*cappolicy.SecurityError); ok && violation.ErrorType == cappolicy.GlobalVarNotAllowed {
+			err = &protocol.ExecutionError{Code: protocol.CodeUnsupportedABI, Message: err.Error(), Cause: err}
+		}
+		return &cc.SourceError{Code: cc.SourcePolicy, Cause: err}
 	}
 	if p.Deterministic {
-		return reviewDeterministic(source, p.Reviewer)
+		if strconv.IntSize != 64 {
+			return fmt.Errorf("deterministic review requires 64-bit host")
+		}
+		if err := p.Reviewer.Review(source); err != nil {
+			var violation *cappolicy.SecurityError
+			if !errors.As(err, &violation) {
+				return err
+			}
+			return &cc.SourceError{Code: cc.SourcePolicy, Cause: err}
+		}
+		if err := reviewDeterministic(file); err != nil {
+			return &cc.SourceError{Code: cc.SourcePolicy, Cause: err}
+		}
+		typeErr, localErr := abi.CheckSourceTypes(fs, file, p.IntegerBits())
+		if localErr != nil {
+			return localErr
+		}
+		if typeErr != nil {
+			return &cc.SourceError{Code: cc.SourceType, Cause: typeErr}
+		}
+		return nil
 	}
 	if p.EnableSecurity {
 		return p.Reviewer.Review(source)
@@ -44,7 +73,7 @@ func (p *Source) Review(source string) error {
 	return nil
 }
 
-const developmentSourcePolicy = "go-development-v5-binary-codec"
+const developmentSourcePolicy = "go-development-v6-stateless"
 
 type Options struct {
 	EnableSecurity bool

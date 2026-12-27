@@ -18,7 +18,7 @@ import (
 type capabilities struct{ value []byte }
 
 func (*capabilities) Get(_ context.Context, address string) (*capcontract.Contract, error) {
-	return &capcontract.Contract{Address: address, Artifact: &artifact.Artifact{ABI: &abi.ABI{Version: abi.SchemaVersion, Functions: []abi.Function{{Name: "F", Outputs: []abi.Parameter{{Type: "int64"}}}}}}}, nil
+	return &capcontract.Contract{Address: address, Artifact: &artifact.Artifact{ABI: &abi.ABI{Version: abi.SchemaVersion, Functions: []abi.Function{{View: new(bool), Name: "F", Outputs: []abi.Parameter{{Type: "int64"}}}}}}}, nil
 }
 func (*capabilities) ValidateArtifact(context.Context, *artifact.Artifact) error { return nil }
 func (*capabilities) Run(ctx context.Context, _ *artifact.Artifact, _ runner.CallRequest) (*runner.CallResult, error) {
@@ -62,7 +62,7 @@ func (*capabilities) ValidateContract(context.Context, *capcontract.Contract) er
 type mismatchedBinding struct{ capabilities }
 
 func (*mismatchedBinding) Get(context.Context, string) (*capcontract.Contract, error) {
-	return &capcontract.Contract{Address: "another", Artifact: &artifact.Artifact{ABI: &abi.ABI{Version: abi.SchemaVersion, Functions: []abi.Function{{Name: "F", Outputs: []abi.Parameter{{Type: "int64"}}}}}}}, nil
+	return &capcontract.Contract{Address: "another", Artifact: &artifact.Artifact{ABI: &abi.ABI{Version: abi.SchemaVersion, Functions: []abi.Function{{View: new(bool), Name: "F", Outputs: []abi.Parameter{{Type: "int64"}}}}}}}, nil
 }
 func TestKernelRejectsMismatchedBindingAddress(t *testing.T) {
 	d := &mismatchedBinding{}

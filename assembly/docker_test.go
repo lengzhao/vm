@@ -199,7 +199,7 @@ esac
 		t.Fatal(err)
 	}
 	defer rt.Stop(ctx)
-	c := artifacttest.Seal(t, &capartifact.Artifact{ProtocolVersion: capprotocol.ProtocolVersion, ABI: &abi.ABI{Version: abi.SchemaVersion, Functions: []abi.Function{{Name: "Set", Outputs: []abi.Parameter{{Type: "int64"}}}}}})
+	c := artifacttest.Seal(t, &capartifact.Artifact{ProtocolVersion: capprotocol.ProtocolVersion, ABI: &abi.ABI{Version: abi.SchemaVersion, Functions: []abi.Function{{View: new(bool), Name: "Set", Outputs: []abi.Parameter{{Type: "int64"}}}}}})
 	build := c.Manifest.Build
 	build.Toolchain.GOOS = "linux"
 	if err := artifact.Seal(ctx, c, build); err != nil {

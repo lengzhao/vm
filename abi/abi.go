@@ -29,10 +29,14 @@ type ABI struct {
 
 // Function represents a function in the contract
 type Function struct {
-	Generic bool        `json:"generic,omitempty"`
-	Name    string      `json:"name,omitempty"`
-	Inputs  []Parameter `json:"inputs,omitempty"`
-	Outputs []Parameter `json:"outputs,omitempty"`
+	View         *bool          `json:"view,omitempty"` // nil for historical signatures
+	Description  string         `json:"description,omitempty"`
+	Position     token.Position `json:"-"`
+	ViewPosition token.Position `json:"-"`
+	Generic      bool           `json:"generic,omitempty"`
+	Name         string         `json:"name,omitempty"`
+	Inputs       []Parameter    `json:"inputs,omitempty"`
+	Outputs      []Parameter    `json:"outputs,omitempty"`
 }
 
 // Event represents a contract event
@@ -51,11 +55,15 @@ type Parameter struct {
 // ExtractABI extracts the ABI information from contract code
 func ExtractABI(code []byte) (*ABI, error) {
 	fset := token.NewFileSet()
-	file, err := parser.ParseFile(fset, "", code, parser.AllErrors)
+	file, err := parser.ParseFile(fset, "", code, parser.AllErrors|parser.ParseComments)
 	if err != nil {
 		return nil, fmt.Errorf("failed to parse contract: %w", err)
 	}
 
+	views, err := viewDirectives(fset, file)
+	if err != nil {
+		return nil, err
+	}
 	abi := &ABI{
 		Version:     SchemaVersion,
 		PackageName: file.Name.Name,
@@ -87,9 +95,12 @@ func ExtractABI(code []byte) (*ABI, error) {
 				continue
 			}
 
+			pos, view := views[funcDecl.Doc]
 			function := Function{
-				Name:    funcDecl.Name.Name,
-				Generic: funcDecl.Type.TypeParams != nil,
+				View: &view, Position: fset.PositionFor(funcDecl.Name.Pos(), false), ViewPosition: pos,
+				Description: strings.TrimSpace(funcDecl.Doc.Text()),
+				Name:        funcDecl.Name.Name,
+				Generic:     funcDecl.Type.TypeParams != nil,
 			}
 
 			// Extract input parameters

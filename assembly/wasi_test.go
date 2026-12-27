@@ -12,6 +12,7 @@ import (
 
 	"github.com/lengzhao/vm/assembly"
 
+	cc "github.com/lengzhao/vm/cap/compiler"
 	capdeployment "github.com/lengzhao/vm/cap/deployment"
 	capexecution "github.com/lengzhao/vm/cap/execution"
 	caphost "github.com/lengzhao/vm/cap/host"
@@ -330,6 +331,47 @@ func TestWASIResources(t *testing.T) {
 		}
 		if fn == "Allocate" && (ee.Code != capprotocol.CodeProcessFailure || !(strings.Contains(strings.ToLower(err.Error()), "memory") || (os.Getenv("VM_TEST_TINYGO") != "" && strings.Contains(err.Error(), "runtime.alloc") && strings.Contains(err.Error(), "runtimeFatal")))) {
 			t.Fatalf("memory limit misclassified: %v", err)
+		}
+	}
+}
+
+func TestR2SourceBoundary(t *testing.T) {
+	source := strings.Replace(wasiContract, "func Read()", "//vm:view\nfunc Read()", 1)
+	rt, a := loadWASI(t, source)
+	ctx := context.Background()
+	for _, decl := range []string{"var x int", "var (_=1)", "func init(){}"} {
+		for _, source := range []string{"package c\n" + decl + "\nfunc Read(){}", "package c\n//vm:view\nfunc Read(){}\n" + decl} {
+			_, err := rt.App().Compile(ctx, source)
+			var e *cc.SourceError
+			if !errors.As(err, &e) || e.Code != cc.SourcePolicy {
+				t.Errorf("%s: %v", source, err)
+			}
+		}
+	}
+	c, err := rt.App().Compile(ctx, source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := rt.App().Deploy(ctx, capdeployment.DeploymentRequest{Artifact: c, Input: capdeployment.DeploymentInput{ChainID: "wasi", Sender: "other"}})
+	if err != nil || b == a {
+		t.Fatal(b, err)
+	}
+	call := func(addr, fn string, args ...any) string {
+		t.Helper()
+		r, e := rt.App().Execute(ctx, capexecution.ExecutionRequest{Address: addr, Function: fn, Args: args})
+		if (e != nil) != (fn == "FailedWrite") {
+			t.Fatal(fn, e)
+		}
+		if e != nil {
+			return ""
+		}
+		return string(r.Data)
+	}
+	for _, v := range []string{"cold", "warm"} {
+		call(a, "Write", v)
+		call(a, "FailedWrite")
+		if call(a, "Read") != encoded(t, v) || call(b, "Read") != encoded(t, "") {
+			t.Fatal("state leakage", v)
 		}
 	}
 }

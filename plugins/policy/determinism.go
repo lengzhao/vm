@@ -3,29 +3,17 @@ package policy
 import (
 	"fmt"
 	"go/ast"
-	"go/parser"
 	"go/token"
 	"strconv"
 	"strings"
-
-	cappolicy "github.com/lengzhao/vm/cap/policy"
 )
 
 // DeterministicPolicyVersion identifies the restricted source-language policy.
 // Changing acceptance or execution semantics requires a new version.
-const DeterministicPolicyVersion = "go-deterministic-v5-binary-codec"
+const DeterministicPolicyVersion = "go-deterministic-v6-stateless"
 
-func reviewDeterministic(source string, reviewer cappolicy.SecurityReviewer) error {
-	if strconv.IntSize != 64 {
-		return fmt.Errorf("%s requires a 64-bit target", DeterministicPolicyVersion)
-	}
-	if err := reviewer.Review(source); err != nil {
-		return err
-	}
-	file, err := parser.ParseFile(token.NewFileSet(), "", source, parser.AllErrors|parser.ParseComments)
-	if err != nil {
-		return err
-	}
+func reviewDeterministic(file *ast.File) error {
+	var err error
 	for _, group := range file.Comments {
 		for _, comment := range group.List {
 			if strings.HasPrefix(comment.Text, "//go:") {

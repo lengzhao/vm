@@ -16,7 +16,7 @@ import (
 type executionArtifacts struct{}
 
 func (executionArtifacts) Get(_ context.Context, address string) (*capcontract.Contract, error) {
-	return &capcontract.Contract{Address: address, Artifact: &artifact.Artifact{ABI: &abi.ABI{Version: abi.SchemaVersion, Functions: []abi.Function{{Name: "Answer", Outputs: []abi.Parameter{{Type: "int64"}}}}}}}, nil
+	return &capcontract.Contract{Address: address, Artifact: &artifact.Artifact{ABI: &abi.ABI{Version: abi.SchemaVersion, Functions: []abi.Function{{View: new(bool), Name: "Answer", Outputs: []abi.Parameter{{Type: "int64"}}}}}}}, nil
 }
 func (executionArtifacts) ValidateArtifact(context.Context, *artifact.Artifact) error {
 	return nil

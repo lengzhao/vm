@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/lengzhao/vm/abi"
 	cappolicy "github.com/lengzhao/vm/cap/policy"
 )
 
@@ -74,28 +75,6 @@ func (s *Reviewer) Review(sourceCode string) error {
 				Message:    "不允许的导入: " + importPath,
 				ErrorType:  cappolicy.ImportNotAllowed,
 				ImportPath: importPath,
-			}
-		}
-	}
-
-	for _, decl := range file.Decls {
-		genDecl, ok := decl.(*ast.GenDecl)
-		if !ok || genDecl.Tok != token.VAR {
-			continue
-		}
-		for _, spec := range genDecl.Specs {
-			valueSpec, ok := spec.(*ast.ValueSpec)
-			if !ok {
-				continue
-			}
-			names := make([]string, 0, len(valueSpec.Names))
-			for _, name := range valueSpec.Names {
-				names = append(names, name.Name)
-			}
-			return &cappolicy.SecurityError{
-				Message:   fmt.Sprintf("不允许包级可变全局变量: %s", strings.Join(names, ", ")),
-				ErrorType: cappolicy.GlobalVarNotAllowed,
-				Keyword:   "var",
 			}
 		}
 	}
@@ -200,6 +179,12 @@ func (s *Reviewer) IsImportAllowed(importPath string) bool {
 // ReviewRuntimeBoundary keeps compiler-owned controls inaccessible to contract source.
 // It also runs when optional language security checks are disabled.
 func ReviewRuntimeBoundary(file *ast.File) error {
+	if err := abi.CheckPackageState(file); err != nil {
+		if err == abi.ErrGlobalVariable {
+			return &cappolicy.SecurityError{Message: err.Error(), ErrorType: cappolicy.GlobalVarNotAllowed, Keyword: "var"}
+		}
+		return err
+	}
 	for _, group := range file.Comments {
 		for _, comment := range group.List {
 			if strings.HasPrefix(comment.Text, "//go:") {
@@ -241,10 +226,6 @@ func ReviewRuntimeBoundary(file *ast.File) error {
 		case *ast.Ident:
 			if strings.HasPrefix(x.Name, "__vm") || x.Name == "recover" {
 				boundaryErr = fmt.Errorf("reserved runtime identifier: %s", x.Name)
-			}
-		case *ast.FuncDecl:
-			if x.Recv == nil && x.Name.Name == "init" {
-				boundaryErr = fmt.Errorf("contract init functions are not allowed")
 			}
 		case *ast.CompositeLit:
 			if typ, ok := x.Type.(*ast.SelectorExpr); ok && typ.Sel.Name == "Object" {

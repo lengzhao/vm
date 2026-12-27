@@ -60,15 +60,16 @@ func (s *callSession) events(events []caphost.Event) error {
 }
 
 type callFrame struct {
-	session *callSession
-	address string
-	stack   []string
-	cc      *caphost.CallContext
-	limit   uint64
-	mu      sync.Mutex // serializes child calls; each child has its own frame lock
-	floor   uint64
-	events  []caphost.Event
-	closed  bool
+	readOnly bool
+	session  *callSession
+	address  string
+	stack    []string
+	cc       *caphost.CallContext
+	limit    uint64
+	mu       sync.Mutex // serializes child calls; each child has its own frame lock
+	floor    uint64
+	events   []caphost.Event
+	closed   bool
 }
 
 func (s *callSession) run(ctx context.Context, contract *capartifact.Artifact, address, function string, args []any, cc *caphost.CallContext, stack []string) (*caprunner.CallResult, error) {
@@ -83,11 +84,15 @@ func (s *callSession) run(ctx context.Context, contract *capartifact.Artifact, a
 		return nil, s.fail(e)
 	}
 	args = valueArgs(values)
-	f := &callFrame{session: s, address: address, stack: stack, cc: cc}
+	f := &callFrame{readOnly: isView(contract, function), session: s, address: address, stack: stack, cc: cc}
 	if cc.GasLimit != nil {
 		f.limit = *cc.GasLimit
 	}
-	object := defaultobject.Bind(s.tx, caphost.Address(address))
+	tx := s.tx
+	if f.readOnly {
+		tx = viewState{s}
+	}
+	object := defaultobject.Bind(tx, caphost.Address(address))
 	ctx = caphost.WithObjectStore(ctx, object)
 	var objects capobjects.ObjectSession
 	if s.engine.deps.Objects != nil {
@@ -95,9 +100,12 @@ func (s *callSession) run(ctx context.Context, contract *capartifact.Artifact, a
 		if cc.Sender != nil {
 			scope.Sender = *cc.Sender
 		}
-		objects = s.engine.deps.Objects.Bind(s.tx, scope)
+		objects = s.engine.deps.Objects.Bind(tx, scope)
 		if objects == nil {
 			return nil, s.fail(stateError(fmt.Errorf("object service returned nil session")))
+		}
+		if f.readOnly {
+			objects = viewObjects{objects, s}
 		}
 		ctx = capobjects.WithObjects(ctx, objects)
 		defer objects.Close()
@@ -140,7 +148,11 @@ func (s *callSession) run(ctx context.Context, contract *capartifact.Artifact, a
 			err = checkResult(contract, function, capprotocol.Value{Type: result.Type, Data: result.Data})
 		}
 		if err == nil {
-			err = s.events(result.Events)
+			if f.readOnly && len(result.Events) > 0 {
+				err = s.violation()
+			} else {
+				err = s.events(result.Events)
+			}
 			f.events = append(f.events, result.Events...)
 		}
 		result = &caprunner.CallResult{Data: result.Data, Type: result.Type, GasConsumed: result.GasConsumed, Events: f.events, Stdout: result.Stdout, Stderr: result.Stderr}
@@ -198,6 +210,9 @@ func (f *callFrame) Call(ctx context.Context, req capcall.CrossCallRequest) (*ca
 	if exceeded {
 		return reject(callError(capcall.CodeCallFailure, "cross-contract call limit exceeded"))
 	}
+	if f.readOnly && (!req.ViewOnly || len(req.Events) > 0) {
+		return nil, s.violation()
+	}
 	if err := s.events(req.Events); err != nil {
 		return nil, err
 	}
@@ -214,6 +229,9 @@ func (f *callFrame) Call(ctx context.Context, req capcall.CrossCallRequest) (*ca
 	}
 	if err := checkABI(contract.Artifact, req.Function, req.Args, req.ExpectedReturnType); err != nil {
 		return reject(err)
+	}
+	if req.ViewOnly && !isView(contract.Artifact, req.Function) {
+		return nil, s.violation()
 	}
 	childCC := *f.cc
 	sender, address := caphost.Address(f.address), caphost.Address(req.Address)
@@ -252,4 +270,39 @@ func valueArgs(values []capprotocol.Value) []any {
 		out[i] = v
 	}
 	return out
+}
+
+func isView(a *capartifact.Artifact, name string) bool {
+	for _, fn := range a.ABI.Functions {
+		if fn.Name == name {
+			return fn.View != nil && *fn.View
+		}
+	}
+	return false
+}
+
+func (s *callSession) violation() error {
+	return s.fail(callError(capcall.CodeCallFailure, "read-only frame violation"))
+}
+
+type viewState struct{ s *callSession }
+
+func (v viewState) Get(ctx context.Context, k capstate.StateKey) ([]byte, bool, error) {
+	return v.s.tx.Get(ctx, k)
+}
+func (v viewState) Set(context.Context, capstate.StateKey, []byte) error { return v.s.violation() }
+func (v viewState) Delete(context.Context, capstate.StateKey) error      { return v.s.violation() }
+
+type viewObjects struct {
+	capobjects.ObjectSession
+	s *callSession
+}
+
+func (v viewObjects) Apply(ctx context.Context, c capobjects.ObjectCommand) (capobjects.ObjectReply, error) {
+	switch c.Op {
+	case "get", "owner":
+		return v.ObjectSession.Apply(ctx, c)
+	default:
+		return capobjects.ObjectReply{}, v.s.violation()
+	}
 }

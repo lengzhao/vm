@@ -1,6 +1,7 @@
 package abi
 
 import (
+	"errors"
 	"fmt"
 	binary "github.com/lengzhao/binary"
 	"go/ast"
@@ -8,7 +9,7 @@ import (
 	"go/token"
 )
 
-const SchemaVersion = 2
+const SchemaVersion = 3
 
 func IsScalarType(t string) bool {
 	switch t {
@@ -20,11 +21,14 @@ func IsScalarType(t string) bool {
 
 // ValidateCallable applies the one shared type contract used by API and compiler.
 func ValidateCallable(a *ABI) error {
-	if a == nil || a.Version != SchemaVersion {
-		return fmt.Errorf("unsupported ABI version; require %d", SchemaVersion)
+	if a == nil || (a.Version != 2 && a.Version != SchemaVersion) {
+		return fmt.Errorf("unsupported ABI version; require 2 or %d", SchemaVersion)
 	}
 	seen := map[string]bool{}
 	for _, fn := range a.Functions {
+		if (a.Version == SchemaVersion) != (fn.View != nil) {
+			return fmt.Errorf("function %s: invalid view declaration for ABI v%d", fn.Name, a.Version)
+		}
 		if seen[fn.Name] || fn.Name == "" {
 			return fmt.Errorf("duplicate or empty function name %q", fn.Name)
 		}
@@ -67,6 +71,12 @@ func ExtractCallableABI(code []byte) (*ABI, error) {
 	fset := token.NewFileSet()
 	f, err := parser.ParseFile(fset, "", code, 0)
 	if err != nil {
+		return nil, err
+	}
+	if err = checkViews(a, fset, f); err != nil {
+		return nil, err
+	}
+	if err = CheckPackageState(f); err != nil {
 		return nil, err
 	}
 	if err = populateSchemas(a, fset, f); err != nil {
@@ -113,4 +123,23 @@ func reservedPredeclared(name string) bool {
 		return true
 	}
 	return false
+}
+
+var ErrGlobalVariable = errors.New("contract global variables are not allowed")
+
+// CheckPackageState applies to both original and linked contract files.
+func CheckPackageState(f *ast.File) error {
+	for _, decl := range f.Decls {
+		switch d := decl.(type) {
+		case *ast.GenDecl:
+			if d.Tok == token.VAR {
+				return ErrGlobalVariable
+			}
+		case *ast.FuncDecl:
+			if d.Recv == nil && d.Name.Name == "init" {
+				return fmt.Errorf("contract init functions are not allowed")
+			}
+		}
+	}
+	return nil
 }

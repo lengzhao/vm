@@ -3,6 +3,7 @@ package golang
 import (
 	"context"
 	_ "embed"
+	"errors"
 	"fmt"
 	"go/ast"
 	"go/format"
@@ -55,6 +56,10 @@ func (c *Frontend) Prepare(ctx context.Context, source string) (capcompiler.Prep
 	}
 	abi, err := c.deps.ABI.Generate(source)
 	if err != nil {
+		var diagnostic *capprotocol.ExecutionError
+		if errors.As(err, &diagnostic) && diagnostic.Code == capprotocol.CodeUnsupportedABI && cappolicy.GuaranteesOf(c.deps.Policy).Deterministic {
+			err = &capcompiler.SourceError{Code: capcompiler.SourcePolicy, Cause: err}
+		}
 		return out, fmt.Errorf("failed to generate ABI: %w", err)
 	}
 	if err := ctx.Err(); err != nil {

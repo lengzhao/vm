@@ -37,7 +37,7 @@ func NewBackend(o Options) *Backend {
 func buildEnvironment() []string {
 	// Ignore ambient toolchain, target, workspace and persisted Go configuration.
 	overridden := map[string]bool{
-		"GOROOT": true, "GOTOOLDIR": true, "GOENV": true,
+		"GOPROXY": true, "GOSUMDB": true, "GOCACHEPROG": true, "GODEBUG": true, "GOPRIVATE": true, "GONOPROXY": true, "GOROOT": true, "GOTOOLDIR": true, "GOENV": true,
 		"GOOS": true, "GOARCH": true, "CGO_ENABLED": true,
 		"GOTOOLCHAIN": true, "GOFLAGS": true, "GOEXPERIMENT": true,
 		"GOWORK": true, "GO111MODULE": true, "GOFIPS140": true,
@@ -52,7 +52,7 @@ func buildEnvironment() []string {
 			env = append(env, value)
 		}
 	}
-	return append(env, "GOENV=off", "GOOS="+runtime.GOOS, "GOARCH="+runtime.GOARCH, "CGO_ENABLED=0", "GOTOOLCHAIN=local", "GOFLAGS=", "GOEXPERIMENT=", "GOWORK=off", "GO111MODULE=on")
+	return append(env, "GOPROXY=off", "GOSUMDB=off", "GOENV=off", "GOOS="+runtime.GOOS, "GOARCH="+runtime.GOARCH, "CGO_ENABLED=0", "GOTOOLCHAIN=local", "GOFLAGS=", "GOEXPERIMENT=", "GOWORK=off", "GO111MODULE=on")
 }
 
 func (c *Backend) Probe(ctx context.Context, target capbuilder.Target) (capbuilder.Toolchain, error) {
@@ -130,6 +130,11 @@ func (c *Backend) Probe(ctx context.Context, target capbuilder.Target) (capbuild
 	if err := ctx.Err(); err != nil {
 		return capbuilder.Toolchain{}, err
 	}
+	if targetOS == "wasip1" && targetArch == "wasm" {
+		if err := resolveWASI(ctx, &tc); err != nil {
+			return capbuilder.Toolchain{}, err
+		}
+	}
 	return tc, nil
 }
 
@@ -156,7 +161,7 @@ func (c *Backend) Build(ctx context.Context, tc capbuilder.Toolchain, p capbuild
 }
 
 func buildFlags() []string {
-	return []string{"-mod=mod", "-trimpath", "-buildvcs=false", "-ldflags=-buildid="}
+	return []string{"-mod=readonly", "-pgo=off", "-trimpath", "-buildvcs=false", "-ldflags=-buildid="}
 }
 
 func goIntegerBits(arch string) int {

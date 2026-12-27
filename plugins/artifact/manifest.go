@@ -130,6 +130,7 @@ func Seal(ctx context.Context, a *capartifact.Artifact, build capartifact.Artifa
 		return err
 	}
 	a.Manifest = &capartifact.ArtifactManifest{Version: capartifact.ArtifactManifestVersion, Build: build, ProtocolVersion: a.ProtocolVersion, ABIVersion: a.ABI.Version, BinarySHA256: binary, ABISHA256: abiDigest, GasProfileSHA256: profile, MetadataSHA256: metadata}
+	a.Manifest.CompilerProfileID, a.Manifest.RuntimeProfileID = ProfileIDs(a)
 	a.ManifestSHA256, err = JSONDigest(a.Manifest)
 	if err != nil {
 		return err
@@ -184,6 +185,12 @@ func validateMetadata(ctx context.Context, a *capartifact.Artifact) error {
 		return unsupported("artifact schema version mismatch")
 	}
 	b := m.Build
+	if m.CompilerProfileID != "" || m.RuntimeProfileID != "" || strings.HasPrefix(b.CompilerVersion, "go-compiler-v6-") {
+		compilerID, runtimeID := ProfileIDs(a)
+		if compilerID != m.CompilerProfileID || runtimeID != m.RuntimeProfileID {
+			return integrity("profile ID mismatch", nil)
+		}
+	}
 	if b.Toolchain.BuilderID == "" || b.CompilerVersion == "" || b.Toolchain.Version == "" || b.Toolchain.GOOS == "" || b.Toolchain.GOARCH == "" || b.RuntimeVersion == "" || b.GasVersion == "" {
 		return unsupported("incomplete artifact build rules")
 	}

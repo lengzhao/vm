@@ -101,10 +101,13 @@ func (c *Compiler) Compile(ctx context.Context, sourceCode string) (*capartifact
 		return nil, fmt.Errorf("source exceeds %d byte limit", c.maxSourceBytes)
 	}
 	if strings.TrimSpace(sourceCode) == "" {
-		return nil, fmt.Errorf("source code cannot be empty")
+		return nil, &capcompiler.SourceError{Code: capcompiler.SourceSyntax, Cause: fmt.Errorf("source code cannot be empty")}
 	}
 
 	prepared, err := c.frontend.Prepare(ctx, sourceCode)
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -141,7 +144,7 @@ func (c *Compiler) Compile(ctx context.Context, sourceCode string) (*capartifact
 		return nil, fmt.Errorf("builder recipe identity required")
 	}
 	build := capartifact.ArtifactBuild{
-		CompilerVersion: compilerBuildID,
+		CompilerVersion: compilerBuildID + "-" + runtime.Version(),
 		Toolchain:       capartifact.ArtifactToolchain{IntegerBits: tc.IntegerBits, CGOEnabled: tc.CGOEnabled, BuilderID: tc.Recipe, Version: tc.Version, BinarySHA256: tc.BinarySHA256, GOOS: tc.GOOS, GOARCH: tc.GOARCH, ContainerImage: tc.Image, Flags: append([]string(nil), tc.Flags...)},
 		RuntimeVersion:  capartifact.ArtifactRuntimeVersion, GasVersion: capartifact.ArtifactGasVersion,
 		RuntimeSHA256: artifact.RuntimeDigest(), SourceSHA256: artifact.Digest([]byte(sourceCode)),
@@ -320,7 +323,7 @@ func readCacheRecord(ctx context.Context, path string) ([]byte, error) {
 
 func generateBuildHash(sourceCode string) string {
 	h := sha256.New()
-	_, _ = fmt.Fprintf(h, "%s\x00%s\x00%s\x00%s", compilerBuildID, runtime.Version(), runtime.GOOS, runtime.GOARCH)
+	_, _ = fmt.Fprintf(h, "%s\x00%s", compilerBuildID, runtime.Version())
 	_, _ = h.Write([]byte{0})
 	_, _ = h.Write([]byte(artifact.RuntimeDigest()))
 	_, _ = h.Write([]byte(sourceCode))

@@ -42,12 +42,14 @@ type ArtifactBuild struct {
 // ArtifactManifest binds an executable to its ABI, gas profile and policy
 // metadata. Integrity is not authentication of the producer or the source.
 type ArtifactManifest struct {
-	Version          int           `json:"version"`
-	Build            ArtifactBuild `json:"build"`
-	ProtocolVersion  int           `json:"protocol_version"`
-	ABIVersion       int           `json:"abi_version"`
-	BinarySHA256     string        `json:"binary_sha256"`
-	ABISHA256        string        `json:"abi_sha256"`
-	GasProfileSHA256 string        `json:"gas_profile_sha256"`
-	MetadataSHA256   string        `json:"metadata_sha256"`
+	CompilerProfileID string        `json:"compiler_profile_id,omitempty"`
+	RuntimeProfileID  string        `json:"runtime_profile_id,omitempty"`
+	Version           int           `json:"version"`
+	Build             ArtifactBuild `json:"build"`
+	ProtocolVersion   int           `json:"protocol_version"`
+	ABIVersion        int           `json:"abi_version"`
+	BinarySHA256      string        `json:"binary_sha256"`
+	ABISHA256         string        `json:"abi_sha256"`
+	GasProfileSHA256  string        `json:"gas_profile_sha256"`
+	MetadataSHA256    string        `json:"metadata_sha256"`
 }
