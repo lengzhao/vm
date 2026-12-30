@@ -1,10 +1,10 @@
 # 持久化状态插件（E1）
 
-`state/bbolt` 为可选嵌入式持久化后端，同时提供 `capstate.StateStore`、`capstate.SnapshotStore` 和 Start/Stop 生命周期。默认配置继续使用 `state/memory`；`state/mvcc` 也保留。它只存储合约状态，编译产物仍由独立 ContractStore 管理。
+`state/bbolt` 为可选嵌入式持久化后端，同时提供 `capstate.StateStore`、`capstate.SnapshotStore` 和 Prepare/Close 生命周期。默认配置继续使用 `state/memory`；`state/mvcc` 也保留。它只存储合约状态，编译产物仍由独立 ContractStore 管理。
 
 ## 配置与生命周期
 
-完整示例见 [`presets/persistent.yaml`](../presets/persistent.yaml)，与 D3 的 `batch/ordered` 及 `app/batched` 组合。
+完整示例见 [`presets/persistent.yaml`](../presets/persistent.yaml)，与 D3 的 `batch/ordered` 及 `app/default` 组合。
 
 ```yaml
 state:
@@ -16,9 +16,9 @@ state:
 
 `path` 必填，父目录必须已存在。相对路径在构造时转为绝对路径；构造不创建文件、打开数据库或启动 goroutine。数据库文件新建权限为 0600，已存在文件保留现有权限。`lockTimeout` 默认 1 秒，显式配置必须为正的 Go duration。
 
-assembly 在完整配置图构造和类型校验后调用 Start，按依赖顺序打开数据库；失败启动会回滚已启动实例。Stop 按逆序关闭。直接调用插件工厂或 PluginKit 构建时，使用者必须自行 Start(ctx)/Stop(ctx)。未启动、已关闭或故障实例拒绝 Begin/Commit/Validate，返回可用 `errors.Is` 判断的 `capstate.ErrStateUnavailable`。
+assembly 在完整配置图构造和类型校验后调用 Prepare，按依赖顺序打开数据库；失败启动会回滚已启动实例。Close 按逆序关闭。直接调用插件工厂或 PluginKit 构建时，使用者必须自行 Prepare(ctx)/Close(ctx)。未启动、已关闭或故障实例拒绝 Begin/Commit/Validate，返回可用 `errors.Is` 判断的 `capstate.ErrStateUnavailable`。
 
-数据库文件由一个实例独占，第二实例/进程会在锁超时后失败，不会共享写入或降级内存。Start 的文件锁等待以短周期检查 context；文件读取、fsync 和关闭是同步内核 I/O，不承诺硬实时抢占。Start 成功后重复调用无副作用；Stop 幂等，成功关闭后不能在原实例重新 Start，重开须构造新实例。Stop 同步取消全部未结束事务；它们不再接受读写，仍能 Rollback 清理及检查读写集合。
+数据库文件由一个实例独占，第二实例/进程会在锁超时后失败，不会共享写入或降级内存。Prepare 的文件锁等待以短周期检查 context；文件读取、fsync 和关闭是同步内核 I/O，不承诺硬实时抢占。Prepare 成功后重复调用无副作用；Close 幂等，成功关闭后不能在原实例重新 Prepare，重开须构造新实例。Close 同步取消全部未结束事务；它们不再接受读写，仍能 Rollback 清理及检查读写集合。
 
 ## 快照与提交
 
@@ -42,7 +42,7 @@ assembly 在完整配置图构造和类型校验后调用 Start，按依赖顺�
 
 ```go
 if errors.Is(err, capstate.ErrStateCommitUncertain) {
-    // 暂停相关业务；Stop 该实例，使用新实例重开并核对持久状态。
+    // 暂停相关业务；Close 该实例，使用新实例重开并核对持久状态。
     // 不盲目重试，也不把 Rollback 当成撤销已落盘提交。
 }
 ```
@@ -55,7 +55,7 @@ if errors.Is(err, capstate.ErrStateCommitUncertain) {
 
 ## 恢复和适用范围
 
-固定依赖 `go.etcd.io/bbolt v1.5.0`，依赖官方模块代理及 checksum DB 校验。成功提交的持久性依赖操作系统、文件系统和设备兑现同步语义；首次启动同步父目录以固定新文件目录项。测试包含子进程在提交后不调用 Stop 直接退出、未提交写入不出现，以及提交前/提交后报告故障的两种注入结果。它们不等于真实断电、坏盘、任意 torn-write 或硬件耐久认证。
+固定依赖 `go.etcd.io/bbolt v1.5.0`，依赖官方模块代理及 checksum DB 校验。成功提交的持久性依赖操作系统、文件系统和设备兑现同步语义；首次启动同步父目录以固定新文件目录项。测试包含子进程在提交后不调用 Close 直接退出、未提交写入不出现，以及提交前/提交后报告故障的两种注入结果。它们不等于真实断电、坏盘、任意 torn-write 或硬件耐久认证。
 
 当前方案恢复时加载全部值入内存，写提交仅复制受影响的不可变分片；全量状态仍有 O(状态键数) 的内存开销，单次复制随受影响分片大小增长。单文件/单实例，不提供分布式一致性、自动 schema 迁移、加密、磁盘配额或区块级原子性；一致备份/恢复及容量统计见 [运维指南](operations.md)。生产备份应使用数据库支持的一致备份机制，不能假定正在写入的文件可直接安全复制。
 

@@ -12,6 +12,7 @@ import (
 )
 
 type Config struct {
+	IntBits            int    `json:"intBits"`
 	TargetOS           string `json:"targetOS"`
 	TargetArch         string `json:"targetArch"`
 	OutputDir          string `json:"outputDir"`
@@ -38,6 +39,6 @@ func newCompiler(c Config, d Deps, wasi bool) (capcompiler.ContractCompiler, err
 			return nil, fmt.Errorf("buildTimeout must be positive")
 		}
 	}
-	return NewCompiler(Options{Target: capbuilder.Target{OS: c.TargetOS, Arch: c.TargetArch}, WASI: wasi, OutputDir: c.OutputDir, BuildTimeout: timeout, MaxSourceBytes: c.MaxSourceBytes, RequireDeterminism: c.RequireDeterminism}, Dependencies{Frontend: d.Frontend, Builder: d.Builder})
+	return NewCompiler(Options{Target: capbuilder.Target{OS: c.TargetOS, Arch: c.TargetArch, IntegerBits: c.IntBits}, WASI: wasi, OutputDir: c.OutputDir, BuildTimeout: timeout, MaxSourceBytes: c.MaxSourceBytes, RequireDeterminism: c.RequireDeterminism}, d)
 }
 func init() { pluginkit.Register("compiler/go", New); pluginkit.Register("compiler/wasip1", NewWASI) }

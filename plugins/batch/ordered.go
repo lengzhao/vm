@@ -15,20 +15,15 @@ import (
 	capstate "github.com/lengzhao/vm/cap/state"
 )
 
-type Options struct{ Workers, MaxBatch int }
-type Dependencies struct {
-	State    capstate.SnapshotStore
-	Executor capexecution.TransactionExecutor
-}
 type Ordered struct {
-	options Options
-	deps    Dependencies
+	options Config
+	deps    Deps
 	gate    chan struct{}
 }
 
 var _ capbatch.BatchExecutor = (*Ordered)(nil)
 
-func NewOrdered(o Options, d Dependencies) (*Ordered, error) {
+func NewOrdered(o Config, d Deps) (*Ordered, error) {
 	var err error
 	o, err = normalizeOptions(o)
 	if err != nil {
@@ -39,7 +34,7 @@ func NewOrdered(o Options, d Dependencies) (*Ordered, error) {
 	}
 	return &Ordered{options: o, deps: d, gate: make(chan struct{}, 1)}, nil
 }
-func normalizeOptions(o Options) (Options, error) {
+func normalizeOptions(o Config) (Config, error) {
 	if o.Workers == 0 {
 		o.Workers = 4
 	}
@@ -85,10 +80,7 @@ type attempt struct {
 	err    error
 }
 
-func (b *Ordered) begin(ctx context.Context) (*attempt, error) {
-	return b.beginWith(ctx, b.deps.State)
-}
-func (b *Ordered) beginWith(ctx context.Context, state capstate.SnapshotStore) (*attempt, error) {
+func beginSnapshot(ctx context.Context, state capstate.SnapshotStore) (*attempt, error) {
 	tx, err := state.BeginSnapshot(ctx)
 	if err != nil {
 		return nil, err
@@ -135,7 +127,7 @@ func (b *Ordered) windowWith(ctx context.Context, requests []capexecution.Execut
 	}()
 	// Begin the entire bounded window before executing or committing any member.
 	for i := range requests {
-		a, err := b.beginWith(ctx, state)
+		a, err := beginSnapshot(ctx, state)
 		if err != nil {
 			return out, err
 		}
@@ -156,7 +148,7 @@ func (b *Ordered) windowWith(ctx context.Context, requests []capexecution.Execut
 			if cleanupErr := a.discard(); cleanupErr != nil {
 				return out, errors.Join(err, cleanupErr)
 			}
-			a, err = b.beginWith(ctx, state)
+			a, err = beginSnapshot(ctx, state)
 			if err != nil {
 				return out, err
 			}

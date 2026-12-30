@@ -11,12 +11,14 @@ import (
 	"strings"
 	"time"
 
+	capexecution "github.com/lengzhao/vm/cap/execution"
+
+	"github.com/lengzhao/vm/artifact"
 	capartifact "github.com/lengzhao/vm/cap/artifact"
 	capprotocol "github.com/lengzhao/vm/cap/protocol"
 	caprunner "github.com/lengzhao/vm/cap/runner"
-	"github.com/lengzhao/vm/plugins/artifact"
-	execution "github.com/lengzhao/vm/plugins/hostprotocol"
-	sandbox "github.com/lengzhao/vm/plugins/sandbox/docker"
+	execution "github.com/lengzhao/vm/hostprotocol"
+	sandbox "github.com/lengzhao/vm/sandbox/docker"
 )
 
 // ProcessRunner 通过子进程执行合约二进制
@@ -27,9 +29,7 @@ type ProcessRunner struct {
 
 // New 创建进程 caprunner.Runner
 func New(timeout time.Duration) caprunner.Runner {
-	if timeout <= 0 {
-		timeout = 30 * time.Second
-	}
+
 	return &ProcessRunner{timeout: timeout}
 }
 
@@ -54,7 +54,7 @@ func (r *ProcessRunner) Run(ctx context.Context, contract *capartifact.Artifact,
 	if contract.ProtocolVersion != capprotocol.ProtocolVersion {
 		return nil, executionError(capprotocol.CodeUnsupportedVersion, "unsupported artifact protocol; recompile and deploy", nil)
 	}
-	runCtx, cancel := context.WithTimeout(ctx, r.timeout)
+	runCtx, cancel := capexecution.Budget(ctx, r.timeout)
 	defer cancel()
 	if err := artifact.Validate(runCtx, contract); err != nil {
 		if interrupted := interruption(runCtx); interrupted != nil {

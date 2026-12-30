@@ -9,12 +9,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/lengzhao/vm/artifact"
+	"github.com/lengzhao/vm/artifact/artifacttest"
 	capartifact "github.com/lengzhao/vm/cap/artifact"
 	capprotocol "github.com/lengzhao/vm/cap/protocol"
 	caprunner "github.com/lengzhao/vm/cap/runner"
-	"github.com/lengzhao/vm/plugins/artifact"
-	"github.com/lengzhao/vm/plugins/artifact/artifacttest"
-	sandbox "github.com/lengzhao/vm/plugins/sandbox/docker"
+	sandbox "github.com/lengzhao/vm/sandbox/docker"
 )
 
 func TestDockerCleanupFailureRejectsSuccessfulResponse(t *testing.T) {

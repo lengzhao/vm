@@ -16,7 +16,9 @@ type Memory struct {
 	revision *revision
 	values   *stateTable[[]byte]
 }
-type revision struct{ marker byte }
+
+// Distinct live revisions must have distinct addresses.
+type revision struct{ _ byte }
 
 var _ capstate.StateStore = (*Memory)(nil)
 var _ capstate.StateTransaction = (*transaction)(nil)

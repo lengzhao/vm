@@ -11,7 +11,7 @@ import (
 	capobjects "github.com/lengzhao/vm/cap/objects"
 	capprotocol "github.com/lengzhao/vm/cap/protocol"
 	capstate "github.com/lengzhao/vm/cap/state"
-	"github.com/lengzhao/vm/plugins/objects/defaultobject"
+	"github.com/lengzhao/vm/defaultobject"
 	"github.com/lengzhao/vm/plugins/state"
 )
 

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/lengzhao/vm/callcontext"
 	capartifact "github.com/lengzhao/vm/cap/artifact"
 	capcall "github.com/lengzhao/vm/cap/call"
 	capcontract "github.com/lengzhao/vm/cap/contract"
@@ -17,7 +18,6 @@ import (
 	capprotocol "github.com/lengzhao/vm/cap/protocol"
 	caprunner "github.com/lengzhao/vm/cap/runner"
 	capstate "github.com/lengzhao/vm/cap/state"
-	"github.com/lengzhao/vm/plugins/callcontext"
 )
 
 type Options struct {
@@ -49,9 +49,7 @@ func NewKernel(o Options, d Deps) (*Kernel, error) {
 	if o.MaxCallDepth < 1 || o.MaxCallDepth > capcall.MaxCallDepth {
 		return nil, fmt.Errorf("invalid maxCallDepth")
 	}
-	if o.ExecutionTimeout <= 0 {
-		o.ExecutionTimeout = 30 * time.Second
-	}
+
 	return &Kernel{options: o, deps: d}, nil
 }
 func (e *Kernel) ExecuteTransaction(ctx context.Context, req capexecution.ExecutionRequest, tx capstate.ReadWriter) (*capexecution.ExecuteResult, error) {
@@ -64,7 +62,7 @@ func (e *Kernel) ExecuteTransaction(ctx context.Context, req capexecution.Execut
 	if req.Address == "" || req.Function == "" {
 		return nil, &capprotocol.ExecutionError{Code: capprotocol.CodeInvalidRequest, Message: "contract address and function required"}
 	}
-	ctx, cancel := context.WithTimeout(ctx, e.options.ExecutionTimeout)
+	ctx, cancel := capexecution.Budget(ctx, e.options.ExecutionTimeout)
 	defer cancel()
 	contract, err := e.loadExecution(ctx, req.Address)
 	if err != nil {
@@ -73,7 +71,7 @@ func (e *Kernel) ExecuteTransaction(ctx context.Context, req capexecution.Execut
 	return e.runTransaction(ctx, req, contract, capstate.Restrict(tx))
 }
 func (e *Kernel) loadExecution(ctx context.Context, address string) (*capartifact.Artifact, error) {
-	c, err := e.Get(ctx, address)
+	c, err := e.Resolve(ctx, address)
 	if err != nil {
 		return nil, err
 	}
@@ -161,6 +159,9 @@ func (e *Kernel) runTransaction(ctx context.Context, req capexecution.ExecutionR
 	return out, err
 }
 func (e *Kernel) Get(ctx context.Context, address string) (*capcontract.Contract, error) {
+	return e.Resolve(ctx, address)
+}
+func (e *Kernel) Resolve(ctx context.Context, address string) (*capcontract.Contract, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}

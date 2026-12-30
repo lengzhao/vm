@@ -2,9 +2,10 @@ package assembly_test
 
 import (
 	"context"
-	"github.com/lengzhao/vm/abi"
-	capcontract "github.com/lengzhao/vm/cap/contract"
 	"testing"
+
+	"github.com/lengzhao/vm/cap/abi"
+	capcontract "github.com/lengzhao/vm/cap/contract"
 
 	"github.com/lengzhao/pluginkit"
 
@@ -16,7 +17,7 @@ import (
 type executionArtifacts struct{}
 
 func (executionArtifacts) Get(_ context.Context, address string) (*capcontract.Contract, error) {
-	return &capcontract.Contract{Address: address, Artifact: &artifact.Artifact{ABI: &abi.ABI{Version: abi.SchemaVersion, Functions: []abi.Function{{View: new(bool), Name: "Answer", Outputs: []abi.Parameter{{Type: "int64"}}}}}}}, nil
+	return &capcontract.Contract{Address: address, Artifact: &artifact.Artifact{ABI: &abi.ABI{Version: abi.SchemaVersion, Functions: []abi.Function{{Name: "Answer", Outputs: []abi.Parameter{{Type: "int64"}}}}}}}, nil
 }
 func (executionArtifacts) ValidateArtifact(context.Context, *artifact.Artifact) error {
 	return nil
@@ -41,9 +42,6 @@ func TestExecutionOnlyGraphHasNoBuildDependencies(t *testing.T) {
 	if err != nil || string(out.Data) !=
 		encoded(t, int64(42)) {
 		t.Fatal(out, err)
-	}
-	if rt.App() != nil {
-		t.Fatal("execution root unexpectedly requires application facade")
 	}
 }
 

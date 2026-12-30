@@ -10,13 +10,11 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/lengzhao/vm/artifact"
 	cc "github.com/lengzhao/vm/cap/compiler"
-	"github.com/lengzhao/vm/plugins/abi"
-	"github.com/lengzhao/vm/plugins/artifact"
 	builderplugin "github.com/lengzhao/vm/plugins/builder"
 	"github.com/lengzhao/vm/plugins/gas"
-	"github.com/lengzhao/vm/plugins/policy"
-	"github.com/lengzhao/vm/plugins/security"
+	policy "github.com/lengzhao/vm/plugins/gopolicy"
 )
 
 func TestV04ColdWASI(t *testing.T) {
@@ -70,19 +68,16 @@ func TestV04ColdWASI(t *testing.T) {
 	}
 }
 func vector(t *testing.T, name string) string {
-	b, err := os.ReadFile("../../abi/testdata/v05/" + name + ".contract")
+	b, err := os.ReadFile("../../gosource/testdata/v05/" + name + ".contract")
 	if err != nil {
 		t.Fatal(err)
 	}
 	return string(b)
 }
 func v04Compiler(t *testing.T, opts builderplugin.Options) cc.ContractCompiler {
-	reviewer, _ := security.New(security.Config{})
-	sourcePolicy, _ := policy.New(policy.Config{EnableSecurity: true, Deterministic: true}, policy.Deps{Reviewer: reviewer})
-	generator, _ := abi.New(abi.Config{})
-	injector, _ := gas.NewInjector(gas.Config{})
+	sourcePolicy, _ := policy.NewSource(policy.Options{EnableSecurity: true, Deterministic: true})
 	profiler, _ := gas.NewProfiler(gas.Config{})
-	f := testFrontend(t, testDependencies{Policy: sourcePolicy, ABI: generator, Injector: injector, Profiler: profiler})
+	f := testFrontend(t, testDependencies{Policy: sourcePolicy, Profiler: profiler})
 	deps := Deps{Frontend: f, Builder: builderplugin.NewBackend(opts)}
 	cfg := Config{BuildTimeout: "3m", OutputDir: t.TempDir(), RequireDeterminism: true}
 	wasi, err := NewWASI(cfg, deps)

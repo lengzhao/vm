@@ -72,36 +72,19 @@ func TestTypedLifecycle(t *testing.T) {
 	}
 }
 
-// A plugin shared by a managed PluginKit host and a VM host may implement
-// both protocols. VM assembly must acquire and release it exactly once.
-type dualService struct{ preparedService }
-
-func (*dualService) Start(context.Context) error {
-	rollbackEvents = append(rollbackEvents, "start")
-	return nil
-}
-func (*dualService) Stop(context.Context) error {
-	rollbackEvents = append(rollbackEvents, "stop")
-	return nil
-}
-
-func init() {
-	pluginkit.Register("test/dual-lifecycle", func() (*dualService, error) { return &dualService{}, nil })
-}
-
-func TestTypedLifecyclePrecedenceAndValidation(t *testing.T) {
+func TestTypedValidationBeforePrepare(t *testing.T) {
 	rollbackMu.Lock()
 	defer rollbackMu.Unlock()
 	rollbackEvents = nil
 	type target struct {
-		Base *preparedService `json:"shared"`
-		Dual *dualService     `json:"dual"`
+		Base  *preparedService `json:"shared"`
+		Other *preparedService `json:"other"`
 	}
 	graph := map[string]any{"shared": map[string]any{"use": "test/typed-service"}}
 	if _, rt, err := assembly.BuildInto[target](t.Context(), graph); err == nil || rt != nil || len(rollbackEvents) != 0 {
 		t.Fatalf("missing binding: %v %v", err, rollbackEvents)
 	}
-	graph["dual"] = map[string]any{"use": "test/dual-lifecycle"}
+	graph["other"] = map[string]any{"use": "test/typed-service"}
 	_, rt, err := assembly.BuildInto[target](t.Context(), graph)
 	if err != nil {
 		t.Fatal(err)
@@ -109,7 +92,39 @@ func TestTypedLifecyclePrecedenceAndValidation(t *testing.T) {
 	if err = rt.Stop(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(rollbackEvents, []string{"start", "prepare", "close", "stop"}) && !reflect.DeepEqual(rollbackEvents, []string{"prepare", "start", "stop", "close"}) {
+	if !reflect.DeepEqual(rollbackEvents, []string{"prepare", "prepare", "close", "close"}) {
 		t.Fatal(rollbackEvents)
+	}
+}
+
+func TestServiceRootsShareOneLifecycle(t *testing.T) {
+	rollbackMu.Lock()
+	defer rollbackMu.Unlock()
+	rollbackEvents = nil
+	type services struct {
+		First        *consumer `json:"first"`
+		Second       *consumer `json:"second"`
+		Dependencies []any     `json:"dependencies"`
+	}
+	cfg := assembly.Config{Plugins: map[string]any{"shared": map[string]any{"use": "test/typed-service"}}}
+	for _, id := range []string{"first", "second"} {
+		cfg.Plugins[id] = map[string]any{"use": "test/typed-consumer", "deps": map[string]any{"shared": "shared"}}
+	}
+	for _, roots := range [][]string{{"first", "first"}, {"missing"}, {"dependencies"}, {""}} {
+		cfg.Roots = roots
+		if _, life, err := assembly.BuildServices[services](t.Context(), cfg); err == nil || life != nil || len(rollbackEvents) != 0 {
+			t.Fatalf("invalid roots %v activated", roots)
+		}
+	}
+	cfg.Roots = []string{"first", "second"}
+	s, life, err := assembly.BuildServices[services](t.Context(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := life.Stop(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if s.First.Shared == nil || s.First.Shared != s.Second.Shared || !reflect.DeepEqual(rollbackEvents, []string{"prepare", "close"}) {
+		t.Fatalf("services %+v events %v", s, rollbackEvents)
 	}
 }

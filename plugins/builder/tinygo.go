@@ -11,8 +11,8 @@ import (
 	"time"
 
 	"github.com/lengzhao/pluginkit"
+	"github.com/lengzhao/vm/artifact"
 	capbuilder "github.com/lengzhao/vm/cap/builder"
-	"github.com/lengzhao/vm/plugins/artifact"
 )
 
 // TinyGoConfig selects a local TinyGo distribution and its supporting tools.

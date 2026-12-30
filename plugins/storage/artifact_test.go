@@ -5,9 +5,9 @@ import (
 	"io"
 	"testing"
 
+	"github.com/lengzhao/vm/artifact/artifacttest"
 	"github.com/lengzhao/vm/cap/artifact"
 	"github.com/lengzhao/vm/cap/protocol"
-	"github.com/lengzhao/vm/plugins/artifact/artifacttest"
 )
 
 func TestImmutableArtifactIndependentOfDeployment(t *testing.T) {

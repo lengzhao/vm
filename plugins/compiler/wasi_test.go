@@ -2,22 +2,18 @@ package compiler
 
 import (
 	"context"
-	builderplugin "github.com/lengzhao/vm/plugins/builder"
 	"testing"
 
-	"github.com/lengzhao/vm/plugins/abi"
+	builderplugin "github.com/lengzhao/vm/plugins/builder"
+
 	"github.com/lengzhao/vm/plugins/gas"
-	"github.com/lengzhao/vm/plugins/policy"
-	"github.com/lengzhao/vm/plugins/security"
+	policy "github.com/lengzhao/vm/plugins/gopolicy"
 )
 
 func TestWASICompilerProducesDistinctTarget(t *testing.T) {
-	reviewer, _ := security.New(security.Config{})
-	sourcePolicy, _ := policy.New(policy.Config{EnableSecurity: true, Deterministic: true}, policy.Deps{Reviewer: reviewer})
-	generator, _ := abi.New(abi.Config{})
-	injector, _ := gas.NewInjector(gas.Config{})
+	sourcePolicy, _ := policy.NewSource(policy.Options{EnableSecurity: true, Deterministic: true})
 	profiler, _ := gas.NewProfiler(gas.Config{})
-	f := testFrontend(t, testDependencies{Policy: sourcePolicy, ABI: generator, Injector: injector, Profiler: profiler})
+	f := testFrontend(t, testDependencies{Policy: sourcePolicy, Profiler: profiler})
 	deps := Deps{Frontend: f, Builder: builderplugin.NewBackend(builderplugin.Options{})}
 	cfg := Config{OutputDir: t.TempDir(), RequireDeterminism: true}
 	wasi, err := NewWASI(cfg, deps)

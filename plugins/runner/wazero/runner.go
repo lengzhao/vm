@@ -9,15 +9,17 @@ import (
 	"strings"
 	"time"
 
+	capexecution "github.com/lengzhao/vm/cap/execution"
+
 	"github.com/tetratelabs/wazero"
 	"github.com/tetratelabs/wazero/imports/wasi_snapshot_preview1"
 	"github.com/tetratelabs/wazero/sys"
 
+	"github.com/lengzhao/vm/artifact"
 	capartifact "github.com/lengzhao/vm/cap/artifact"
 	capprotocol "github.com/lengzhao/vm/cap/protocol"
 	caprunner "github.com/lengzhao/vm/cap/runner"
-	"github.com/lengzhao/vm/plugins/artifact"
-	execution "github.com/lengzhao/vm/plugins/hostprotocol"
+	execution "github.com/lengzhao/vm/hostprotocol"
 )
 
 type Options struct {
@@ -38,9 +40,7 @@ func New(o Options) (*Runner, error) {
 	if o.Engine != "" && o.Engine != "compiler" && o.Engine != "interpreter" {
 		return nil, fmt.Errorf("unknown wazero engine %q", o.Engine)
 	}
-	if o.Timeout == 0 {
-		o.Timeout = 30 * time.Second
-	}
+
 	if o.MemoryMB == 0 {
 		o.MemoryMB = 256
 	}
@@ -50,7 +50,7 @@ func New(o Options) (*Runner, error) {
 	return &Runner{options: o}, nil
 }
 func (r *Runner) Run(ctx context.Context, c *capartifact.Artifact, req caprunner.CallRequest) (result *caprunner.CallResult, returnErr error) {
-	runCtx, cancel := context.WithTimeout(ctx, r.options.Timeout)
+	runCtx, cancel := capexecution.Budget(ctx, r.options.Timeout)
 	defer cancel()
 	if err := execution.Interruption(runCtx); err != nil {
 		return nil, err

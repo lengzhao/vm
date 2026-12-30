@@ -3,19 +3,20 @@ package app
 import (
 	"context"
 	"errors"
-	binary "github.com/lengzhao/binary"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	binary "github.com/lengzhao/binary"
+
+	"github.com/lengzhao/vm/callcontext"
 	capcall "github.com/lengzhao/vm/cap/call"
 	capexecution "github.com/lengzhao/vm/cap/execution"
 	caphost "github.com/lengzhao/vm/cap/host"
 	capprotocol "github.com/lengzhao/vm/cap/protocol"
 	caprunner "github.com/lengzhao/vm/cap/runner"
 	capstate "github.com/lengzhao/vm/cap/state"
-	"github.com/lengzhao/vm/plugins/callcontext"
 	"github.com/lengzhao/vm/plugins/state"
 )
 

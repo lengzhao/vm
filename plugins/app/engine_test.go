@@ -2,12 +2,13 @@ package app
 
 import (
 	capcontract "github.com/lengzhao/vm/cap/contract"
+	"github.com/lengzhao/vm/gosource"
 
 	"context"
 	"errors"
 	"testing"
 
-	"github.com/lengzhao/vm/abi"
+	"github.com/lengzhao/vm/cap/abi"
 	capartifact "github.com/lengzhao/vm/cap/artifact"
 	capdeployment "github.com/lengzhao/vm/cap/deployment"
 	capexecution "github.com/lengzhao/vm/cap/execution"
@@ -21,9 +22,9 @@ type depsStub struct {
 	run   func(context.Context) (*caprunner.CallResult, error)
 }
 
-func (*depsStub) Review(string) error               { return nil }
-func (*depsStub) ID() string                        { return "test-v1" }
-func (*depsStub) Generate(string) (*abi.ABI, error) { return nil, nil }
+func (*depsStub) Review(*gosource.Source) error                         { return nil }
+func (*depsStub) ID() string                                            { return "test-v1" }
+func (*depsStub) GenerateABI(context.Context, string) (*abi.ABI, error) { return nil, nil }
 func (*depsStub) Compile(ctx context.Context, _ string) (*capartifact.Artifact, error) {
 	return nil, ctx.Err()
 }
@@ -32,7 +33,7 @@ func (*depsStub) Deploy(ctx context.Context, _ capdeployment.DeploymentRequest) 
 }
 func (d *depsStub) Get(ctx context.Context, address string) (*capcontract.Contract, error) {
 	d.loads++
-	return &capcontract.Contract{Address: address, Artifact: &capartifact.Artifact{ABI: &abi.ABI{Version: abi.SchemaVersion, Functions: []abi.Function{{View: new(bool), Name: "F", Outputs: []abi.Parameter{{Type: "int64"}}}}}}}, ctx.Err()
+	return &capcontract.Contract{Address: address, Artifact: &capartifact.Artifact{ABI: &abi.ABI{Version: abi.SchemaVersion, Functions: []abi.Function{{Name: "F", Outputs: []abi.Parameter{{Type: "int64"}}}}}}}, ctx.Err()
 }
 func (d *depsStub) Run(ctx context.Context, _ *capartifact.Artifact, _ caprunner.CallRequest) (*caprunner.CallResult, error) {
 	return d.run(ctx)

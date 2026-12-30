@@ -3,7 +3,7 @@ package compiler
 import (
 	"context"
 	"errors"
-	builderplugin "github.com/lengzhao/vm/plugins/builder"
+	"go/ast"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -11,30 +11,24 @@ import (
 	"testing"
 	"time"
 
-	"github.com/lengzhao/vm/abi"
+	"github.com/lengzhao/vm/gosource"
+	builderplugin "github.com/lengzhao/vm/plugins/builder"
+
 	capartifact "github.com/lengzhao/vm/cap/artifact"
 	capgas "github.com/lengzhao/vm/cap/gas"
 )
 
 type testPolicy struct{}
 
-func (testPolicy) Review(string) error { return nil }
-func (testPolicy) ID() string          { return "test-custom-policy" }
+func (testPolicy) Review(*gosource.Source) error { return nil }
+func (testPolicy) ID() string                    { return "test-custom-policy" }
 func (testPolicy) Guarantees() capartifact.PolicyGuarantees {
 	return capartifact.PolicyGuarantees{Deterministic: true}
 }
 
-type testABI struct{}
-
-func (testABI) Generate(string) (*abi.ABI, error) { return &abi.ABI{Version: abi.SchemaVersion}, nil }
-
-type testInjector struct{}
-
-func (testInjector) InjectGas(s string) (string, error) { return s, nil }
-
 type testProfiler struct{}
 
-func (testProfiler) BuildProfile(string) (*capgas.GasProfile, error) {
+func (testProfiler) BuildProfile(*ast.File) (*capgas.GasProfile, error) {
 	return &capgas.GasProfile{}, nil
 }
 
@@ -47,7 +41,7 @@ func TestCompileCancellationStopsBuildWithoutPublishing(t *testing.T) {
 	}
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	out := t.TempDir()
-	c, err := newTestCompiler(t, Options{OutputDir: out, BuildTimeout: 15 * time.Second, RequireDeterminism: true}, testDependencies{Policy: testPolicy{}, ABI: testABI{}, Injector: testInjector{}, Profiler: testProfiler{}})
+	c, err := newTestCompiler(t, Options{OutputDir: out, BuildTimeout: 15 * time.Second, RequireDeterminism: true}, testDependencies{Policy: testPolicy{}, Profiler: testProfiler{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,7 +98,7 @@ func TestCustomDeterministicPolicyUsesHermeticBuild(t *testing.T) {
 	t.Setenv("GOWORK", "host-workspace")
 	t.Setenv("GOFLAGS", "host-flags")
 	t.Setenv("GOEXPERIMENT", "host-experiments")
-	c, err := newTestCompiler(t, Options{OutputDir: t.TempDir()}, testDependencies{Policy: testPolicy{}, ABI: testABI{}, Injector: testInjector{}, Profiler: testProfiler{}})
+	c, err := newTestCompiler(t, Options{OutputDir: t.TempDir()}, testDependencies{Policy: testPolicy{}, Profiler: testProfiler{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -132,7 +126,7 @@ func TestCompileRejectsActualToolchainMismatchBeforeBuild(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
-	c, err := newTestCompiler(t, Options{OutputDir: t.TempDir()}, testDependencies{Policy: testPolicy{}, ABI: testABI{}, Injector: testInjector{}, Profiler: testProfiler{}})
+	c, err := newTestCompiler(t, Options{OutputDir: t.TempDir()}, testDependencies{Policy: testPolicy{}, Profiler: testProfiler{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -147,8 +141,8 @@ func TestCompileRejectsActualToolchainMismatchBeforeBuild(t *testing.T) {
 
 type developmentTestPolicy struct{}
 
-func (developmentTestPolicy) Review(string) error { return nil }
-func (developmentTestPolicy) ID() string          { return "test-development" }
+func (developmentTestPolicy) Review(*gosource.Source) error { return nil }
+func (developmentTestPolicy) ID() string                    { return "test-development" }
 
 func TestExplicitToolchainAndAmbientEnvironment(t *testing.T) {
 	bin := t.TempDir()
@@ -162,7 +156,7 @@ func TestExplicitToolchainAndAmbientEnvironment(t *testing.T) {
 	for _, key := range []string{"GOFLAGS", "GOEXPERIMENT", "GOWORK", "GOROOT", "GOARM64", "GOENV", "GOOS", "GOARCH", "GOTOOLCHAIN"} {
 		t.Setenv(key, "ambient-invalid")
 	}
-	c, err := newTestCompiler(t, Options{OutputDir: t.TempDir()}, testDependencies{Builder: builderplugin.NewBackend(builderplugin.Options{GoBinary: tool, GoVersion: version}), Policy: developmentTestPolicy{}, ABI: testABI{}, Injector: testInjector{}, Profiler: testProfiler{}})
+	c, err := newTestCompiler(t, Options{OutputDir: t.TempDir()}, testDependencies{Builder: builderplugin.NewBackend(builderplugin.Options{GoBinary: tool, GoVersion: version}), Policy: developmentTestPolicy{}, Profiler: testProfiler{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -199,7 +193,7 @@ func TestToolchainProbeCancellation(t *testing.T) {
 	if err := os.WriteFile(tool, []byte(script), 0755); err != nil {
 		t.Fatal(err)
 	}
-	c, err := newTestCompiler(t, Options{OutputDir: t.TempDir()}, testDependencies{Builder: builderplugin.NewBackend(builderplugin.Options{GoBinary: tool}), Policy: testPolicy{}, ABI: testABI{}, Injector: testInjector{}, Profiler: testProfiler{}})
+	c, err := newTestCompiler(t, Options{OutputDir: t.TempDir()}, testDependencies{Builder: builderplugin.NewBackend(builderplugin.Options{GoBinary: tool}), Policy: testPolicy{}, Profiler: testProfiler{}})
 	if err != nil {
 		t.Fatal(err)
 	}

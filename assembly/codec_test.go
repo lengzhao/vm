@@ -4,16 +4,20 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"os"
+	"testing"
+	"time"
+
+	"github.com/lengzhao/vm/cap/policy"
+
 	binary "github.com/lengzhao/binary"
+	"github.com/lengzhao/vm"
 	"github.com/lengzhao/vm/assembly"
 	capbatch "github.com/lengzhao/vm/cap/batch"
 	capdeployment "github.com/lengzhao/vm/cap/deployment"
 	capexecution "github.com/lengzhao/vm/cap/execution"
 	caphost "github.com/lengzhao/vm/cap/host"
 	capprotocol "github.com/lengzhao/vm/cap/protocol"
-	"os"
-	"testing"
-	"time"
 )
 
 const typedCodecContract = `package contract
@@ -63,9 +67,10 @@ func TestTypedCodecEndToEnd(t *testing.T) {
 			if wasi {
 				cfg = wasiConfig(t)
 				cfg.Plugins["policy"].(map[string]any)["config"] = map[string]any{"enableSecurity": true, "deterministic": true, "intBits": codecIntegerBits()}
+				cfg.Plugins["validator"].(map[string]any)["config"].(map[string]any)["acceptedPolicies"] = []string{policy.SourceID(true, codecIntegerBits())}
 			}
 			ctx := context.Background()
-			rt, e := assembly.Build(ctx, cfg)
+			rt, e := vm.Open(ctx, cfg)
 			if e != nil {
 				t.Fatal(e)
 			}
@@ -190,22 +195,23 @@ func TestTypedCodecPersistentRecovery(t *testing.T) {
 		for _, name := range []string{"compiler", "builder", "runner", "validator"} {
 			cfg.Plugins[name] = wasi.Plugins[name]
 		}
+		cfg.Plugins["validator"].(map[string]any)["config"].(map[string]any)["acceptedPolicies"] = []string{policy.SourceID(true, 32)}
 	}
-	rt, e := assembly.Build(ctx, cfg)
+	rt, e := openGraph[capbatch.RecoverableBatchExecutor](ctx, cfg)
 	if e != nil {
 		t.Fatal(e)
 	}
 	defer func() { rt.Stop(ctx) }()
-	art, e := rt.App().Compile(ctx, typedCodecContract)
+	art, e := rt.VM.Compile(ctx, typedCodecContract)
 	if e != nil {
 		t.Fatal(e)
 	}
-	address, e := rt.App().Deploy(ctx, capdeployment.DeploymentRequest{Artifact: art, Input: capdeployment.DeploymentInput{ChainID: "typed-recover", Sender: "test"}})
+	address, e := rt.VM.Deploy(ctx, capdeployment.DeploymentRequest{Artifact: art, Input: capdeployment.DeploymentInput{ChainID: "typed-recover", Sender: "test"}})
 	if e != nil {
 		t.Fatal(e)
 	}
 	request := capbatch.RecoverableBatchRequest{ID: "typed-values", Calls: []capexecution.ExecutionRequest{{Address: address, Function: "Echo", Args: []any{v}}, {Address: address, Function: "Poison"}, {Address: address, Function: "Read"}}}
-	first, e := rt.App().(capbatch.RecoverableBatchExecutor).ExecuteRecoverableBatch(ctx, request)
+	first, e := rt.Batch.ExecuteRecoverableBatch(ctx, request)
 	if e != nil || len(first) != 3 || first[0].Err != nil || first[1].Err == nil || first[2].Err != nil {
 		t.Fatal(first, e)
 	}
@@ -216,15 +222,15 @@ func TestTypedCodecPersistentRecovery(t *testing.T) {
 	if e = rt.Stop(ctx); e != nil {
 		t.Fatal(e)
 	}
-	rt, e = assembly.Build(ctx, cfg)
+	rt, e = openGraph[capbatch.RecoverableBatchExecutor](ctx, cfg)
 	if e != nil {
 		t.Fatal(e)
 	}
-	replay, e := rt.App().(capbatch.RecoverableBatchExecutor).ExecuteRecoverableBatch(ctx, request)
+	replay, e := rt.Batch.ExecuteRecoverableBatch(ctx, request)
 	if e != nil || len(replay) != 3 || replay[1].Err == nil || replay[2].Err != nil || string(replay[2].Result.Data) != want {
 		t.Fatal(replay, e)
 	}
-	r, e := rt.App().Execute(ctx, capexecution.ExecutionRequest{Address: address, Function: "Read"})
+	r, e := rt.VM.Execute(ctx, capexecution.ExecutionRequest{Address: address, Function: "Read"})
 	if e != nil || string(r.Data) != want {
 		t.Fatal(r, e)
 	}

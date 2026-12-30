@@ -3,9 +3,10 @@ package app
 import (
 	"context"
 	"errors"
-	binary "github.com/lengzhao/binary"
 	"strings"
 	"testing"
+
+	binary "github.com/lengzhao/binary"
 
 	capexecution "github.com/lengzhao/vm/cap/execution"
 	capgas "github.com/lengzhao/vm/cap/gas"

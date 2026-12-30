@@ -1,29 +1,13 @@
 # 可恢复批次与独占写入（E2）
 
-E2 新增可选 `batch/recoverable` 和 `app/recoverable`，使用 `state/bbolt` 的独占会话与原子回执。单次执行与 batch/ordered 仍可独立配置，应用组合使用 cap/app.App。
+batch/recoverable 使用 state/bbolt 的独占会话与原子回执。
 
 ## 使用
 
-完整配置见 [`presets/recoverable.yaml`](../presets/recoverable.yaml)。由同一配置图保证 Engine、恢复调度器与会话所用的状态实例相同：
-
-```yaml
-state:
-  use: state/bbolt
-  config: {path: ./state.db, lockTimeout: 1s, maxBatchReceiptMB: 64}
-batch:
-  use: batch/recoverable
-  config: {workers: 4, maxBatch: 1024, executionID: strict-process-gas1m-v1}
-  deps: {state: state, executor: vm, contracts: vm}
-app:
-  use: app/recoverable
-  deps: {app: vm, batch: batch}
-```
-
-导入 cap/batch，别名 capbatch；rt.App() 来自完整恢复预设。
+完整配置见 [recoverable.yaml](../presets/recoverable.yaml)。roots 选择 vm 与 batch。恢复调度器与 executor 共用 state 和 kernel，contracts 也指向 kernel。按 [多根装配示例](parallel_execution.md) 将 Batch 字段类型改为 capbatch.RecoverableBatchExecutor。
 
 ```go
-batch, ok := rt.App().(capbatch.RecoverableBatchExecutor)
-if !ok { return fmt.Errorf("recoverable batches not configured") }
+batch := services.Batch
 items, err := batch.ExecuteRecoverableBatch(ctx, capbatch.RecoverableBatchRequest{
     ID: "chain-1/block-100",
     Calls: requests,
@@ -56,7 +40,7 @@ ID 是同一数据库中的幂等命名空间，长度 1–256 UTF-8 字节。wo
 
 若会话中断、调用取消、进程退出或数据库重开，标记仍保留。无活动会话但存在标记时，普通 Begin 立即返回带批次 ID 的 `ErrBatchPending`，而非无限等待；其它 ID 的 AcquireBatch 也拒绝。只有同 ID/同摘要可恢复。这保证两次恢复调用之间没有普通状态写入插入批次中间。
 
-Close 不删除未完成标记；它取消并丢弃剩余推测快照、释放活动会话。数据库 Stop/fault 同样失效会话并唤醒等待者。不提供“放弃未完成批次并继续其它写入”的自动开关；调用方必须保留原请求并恢复，永久不可恢复时需设计业务恢复流程，不能手改标记后声称状态仍有同序保证。
+Close 不删除未完成标记；它取消并丢弃剩余推测快照、释放活动会话。数据库 Close/fault 同样失效会话并唤醒等待者。不提供“放弃未完成批次并继续其它写入”的自动开关；调用方必须保留原请求并恢复，永久不可恢复时需设计业务恢复流程，不能手改标记后声称状态仍有同序保证。
 
 并发调用同一 ID 会串行：先到者执行，后到者获取回执并跳过已完成项。不同批次的先后顺序由集成方安排，系统不定义网络到达顺序或区块共识顺序。
 
@@ -87,4 +71,4 @@ Finalize 在同一 bbolt 事务中写入：成功交易的状态变化、连续�
 
 这不是整批原子提交：已完成前缀保留。没有请求授权、分布式锁、链重组/撤销、跨文件事务或跨进程并行写入；一致数据库备份/恢复工具见 [运维指南](operations.md)。可信部署方仍负责执行配置身份、产物可用性、原请求保存和故障操作流程。
 
-测试覆盖普通/批次入口互斥、旧事务等待、持久标记重启、同ID冲突、读/失败回执、MVCC冲突、提交前后故障、无Stop子进程退出、额度恢复、整数精度、真实合约跨调用/OOG/父失败以及中断后的续跑和重复调用。
+测试覆盖普通/批次入口互斥、旧事务等待、持久标记重启、同ID冲突、读/失败回执、MVCC冲突、提交前后故障、无Close子进程退出、额度恢复、整数精度、真实合约跨调用/OOG/父失败以及中断后的续跑和重复调用。

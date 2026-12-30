@@ -1,8 +1,5 @@
 package policy
 
-// SecurityReviewer 安全审查模块接口
-type SecurityReviewer interface{ Review(string) error }
-
 // SecurityError 安全审查错误
 type SecurityError struct {
 	Message    string

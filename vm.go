@@ -4,25 +4,30 @@ package vm
 
 import (
 	"context"
+	"io"
 
 	"github.com/lengzhao/vm/assembly"
 	capapp "github.com/lengzhao/vm/cap/app"
 )
 
-// Runtime exposes the application and owns the configured plugin graph's lifecycle.
-// Assembly diagnostics remain available through assembly.Build.
-type Runtime interface {
-	App() capapp.App
-	Stop(context.Context) error
+// Runtime pairs the minimal application with its owning graph.
+type Runtime struct {
+	app capapp.App
+	*assembly.Lifecycle
 }
 
-var _ Runtime = (*assembly.Runtime)(nil)
-
-// Open builds and starts the configured application. On failure it returns nil.
-func Open(ctx context.Context, cfg assembly.Config) (Runtime, error) {
-	rt, err := assembly.Build(ctx, cfg)
+func (r *Runtime) App() capapp.App { return r.app }
+func Open(ctx context.Context, cfg assembly.Config) (*Runtime, error) {
+	app, life, err := assembly.BuildAs[capapp.App](ctx, cfg)
 	if err != nil {
 		return nil, err
 	}
-	return rt, nil
+	return &Runtime{app, life}, nil
+}
+func Load(ctx context.Context, r io.Reader) (*Runtime, error) {
+	cfg, err := assembly.Decode(r)
+	if err != nil {
+		return nil, err
+	}
+	return Open(ctx, cfg)
 }

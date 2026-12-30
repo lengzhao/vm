@@ -9,11 +9,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/lengzhao/vm/artifact"
+	"github.com/lengzhao/vm/artifact/artifacttest"
 	capartifact "github.com/lengzhao/vm/cap/artifact"
 	capprotocol "github.com/lengzhao/vm/cap/protocol"
 	caprunner "github.com/lengzhao/vm/cap/runner"
-	"github.com/lengzhao/vm/plugins/artifact"
-	"github.com/lengzhao/vm/plugins/artifact/artifacttest"
 )
 
 func TestWazeroRejectsUnsafeConfiguration(t *testing.T) {
@@ -28,7 +28,7 @@ func TestWazeroRejectsNativeArtifacts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = r.Stop(context.Background()) })
+	t.Cleanup(func() { _ = r.Close(context.Background()) })
 	c := artifacttest.Seal(t, &capartifact.Artifact{ProtocolVersion: capprotocol.ProtocolVersion})
 	if _, err := r.Run(context.Background(), c, caprunner.CallRequest{Function: "F"}); err == nil {
 		t.Fatal("native artifact accepted")
@@ -49,7 +49,7 @@ func TestWazeroTerminatesUnmeteredLoop(t *testing.T) {
 		t.Fatal(err)
 	}
 	r, _ := New(Options{Timeout: 100 * time.Millisecond})
-	t.Cleanup(func() { _ = r.Stop(context.Background()) })
+	t.Cleanup(func() { _ = r.Close(context.Background()) })
 	started := time.Now()
 	_, err := r.Run(context.Background(), c, caprunner.CallRequest{Function: "F"})
 	var e *capprotocol.ExecutionError
@@ -77,7 +77,7 @@ func TestWazeroRejectsOversizedAndMalformedModules(t *testing.T) {
 				t.Fatal(err)
 			}
 			r, _ := New(Options{MaxModuleMB: 1})
-			t.Cleanup(func() { _ = r.Stop(context.Background()) })
+			t.Cleanup(func() { _ = r.Close(context.Background()) })
 			_, err := r.Run(context.Background(), c, caprunner.CallRequest{Function: "F"})
 			var e *capprotocol.ExecutionError
 			if !errors.As(err, &e) || e.Code != capprotocol.CodeProcessFailure {
@@ -90,7 +90,7 @@ func TestWazeroPreCanceledDoesNotReadArtifact(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	r, _ := New(Options{})
-	t.Cleanup(func() { _ = r.Stop(context.Background()) })
+	t.Cleanup(func() { _ = r.Close(context.Background()) })
 	_, err := r.Run(ctx, nil, caprunner.CallRequest{Function: "F"})
 	var e *capprotocol.ExecutionError
 	if !errors.As(err, &e) || e.Code != capprotocol.CodeCanceled {
@@ -122,7 +122,7 @@ func TestWazeroRejectsUnprovidedHostImports(t *testing.T) {
 		t.Fatal(err)
 	}
 	r, _ := New(Options{})
-	t.Cleanup(func() { _ = r.Stop(context.Background()) })
+	t.Cleanup(func() { _ = r.Close(context.Background()) })
 	_, err := r.Run(context.Background(), c, caprunner.CallRequest{Function: "F"})
 	if err == nil || !strings.Contains(err.Error(), "env") {
 		t.Fatalf("unknown host import: %v", err)
@@ -144,7 +144,7 @@ func TestWazeroWarmCacheStillRejectsChangedFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	r, _ := New(Options{})
-	t.Cleanup(func() { _ = r.Stop(context.Background()) })
+	t.Cleanup(func() { _ = r.Close(context.Background()) })
 	_, _ = r.Run(context.Background(), a, caprunner.CallRequest{Function: "F"})
 	if len(r.code.entries) != 1 {
 		t.Fatal("module did not warm compilation cache")

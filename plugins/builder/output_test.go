@@ -3,7 +3,7 @@ package builder
 import (
 	"context"
 	capbuilder "github.com/lengzhao/vm/cap/builder"
-	sandbox "github.com/lengzhao/vm/plugins/sandbox/docker"
+	sandbox "github.com/lengzhao/vm/sandbox/docker"
 	"os"
 	"path/filepath"
 	"strings"

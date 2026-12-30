@@ -12,20 +12,20 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/lengzhao/vm/artifact/artifacttest"
 	capartifact "github.com/lengzhao/vm/cap/artifact"
 	capbatch "github.com/lengzhao/vm/cap/batch"
 	capexecution "github.com/lengzhao/vm/cap/execution"
 	caphost "github.com/lengzhao/vm/cap/host"
 	capprotocol "github.com/lengzhao/vm/cap/protocol"
 	capstate "github.com/lengzhao/vm/cap/state"
-	"github.com/lengzhao/vm/plugins/artifact/artifacttest"
 	"github.com/lengzhao/vm/plugins/deployment"
 	"github.com/lengzhao/vm/plugins/state"
 )
 
-type readerFunc func(context.Context, string) (*capcontract.Contract, error)
+type resolverFunc func(context.Context, string) (*capcontract.Contract, error)
 
-func (f readerFunc) Get(ctx context.Context, a string) (*capcontract.Contract, error) {
+func (f resolverFunc) Resolve(ctx context.Context, a string) (*capcontract.Contract, error) {
 	return f(ctx, a)
 }
 func TestRecoverableFreezesInputsAndRestoresResults(t *testing.T) {
@@ -34,10 +34,10 @@ func TestRecoverableFreezesInputsAndRestoresResults(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	if e = s.Start(ctx); e != nil {
+	if e = s.Prepare(ctx); e != nil {
 		t.Fatal(e)
 	}
-	defer s.Stop(ctx)
+	defer s.Close(ctx)
 	var calls atomic.Int32
 	exec := executorFunc(func(ctx context.Context, r capexecution.ExecutionRequest, tx capstate.ReadWriter) (*capexecution.ExecuteResult, error) {
 		calls.Add(1)
@@ -59,8 +59,8 @@ func TestRecoverableFreezesInputsAndRestoresResults(t *testing.T) {
 	input := capdeployment.DeploymentInput{ChainID: "test", Sender: "test"}
 	c.Address, _ = deployment.DeriveAddress(input, c.ManifestSHA256)
 	c.Deployment = &capdeployment.DeploymentRecord{Version: capdeployment.DeploymentVersion, Input: input, ArtifactSHA256: c.ManifestSHA256}
-	reader := readerFunc(func(context.Context, string) (*capcontract.Contract, error) { return c, nil })
-	b, e := NewRecovery(RecoverableOptions{Workers: 2, ExecutionID: "test-v1"}, RecoveryDependencies{State: s, Executor: exec, Contracts: reader})
+	reader := resolverFunc(func(context.Context, string) (*capcontract.Contract, error) { return c, nil })
+	b, e := NewRecoverable(RecoverableConfig{Workers: 2, ExecutionID: "test-v1"}, RecoverableDeps{State: s, Executor: exec, Contracts: reader})
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -90,17 +90,17 @@ func TestRecoverableFreezesInputsAndRestoresResults(t *testing.T) {
 
 func TestRecoverableRejectsHostAndCustomArgumentsBeforeExecution(t *testing.T) {
 	s, _ := state.NewBoltStore(state.BoltOptions{Path: filepath.Join(t.TempDir(), "state.db")})
-	s.Start(context.Background())
-	defer s.Stop(context.Background())
+	s.Prepare(context.Background())
+	defer s.Close(context.Background())
 	exec := executorFunc(func(context.Context, capexecution.ExecutionRequest, capstate.ReadWriter) (*capexecution.ExecuteResult, error) {
 		t.Fatal("invalid request executed")
 		return nil, nil
 	})
-	reader := readerFunc(func(context.Context, string) (*capcontract.Contract, error) {
+	reader := resolverFunc(func(context.Context, string) (*capcontract.Contract, error) {
 		t.Fatal("invalid input reached artifact lookup")
 		return nil, nil
 	})
-	b, e := NewRecovery(RecoverableOptions{ExecutionID: "v1"}, RecoveryDependencies{State: s, Executor: exec, Contracts: reader})
+	b, e := NewRecoverable(RecoverableConfig{ExecutionID: "v1"}, RecoverableDeps{State: s, Executor: exec, Contracts: reader})
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -109,8 +109,8 @@ func TestRecoverableRejectsHostAndCustomArgumentsBeforeExecution(t *testing.T) {
 			t.Fatal("invalid input accepted")
 		}
 	}
-	for _, o := range []RecoverableOptions{{}, {ExecutionID: "v1", Workers: 65}, {ExecutionID: "v1", MaxBatch: 65537}} {
-		if _, e := NewRecovery(o, RecoveryDependencies{State: s, Executor: exec, Contracts: reader}); e == nil {
+	for _, o := range []RecoverableConfig{{}, {ExecutionID: "v1", Workers: 65}, {ExecutionID: "v1", MaxBatch: 65537}} {
+		if _, e := NewRecoverable(o, RecoverableDeps{State: s, Executor: exec, Contracts: reader}); e == nil {
 			t.Fatal(o)
 		}
 	}
@@ -119,10 +119,10 @@ func TestRecoverableRejectsHostAndCustomArgumentsBeforeExecution(t *testing.T) {
 func TestRecoverableCopiesContextAndBindsExecutionIdentity(t *testing.T) {
 	ctx := context.Background()
 	s, _ := state.NewBoltStore(state.BoltOptions{Path: filepath.Join(t.TempDir(), "state.db")})
-	if e := s.Start(ctx); e != nil {
+	if e := s.Prepare(ctx); e != nil {
 		t.Fatal(e)
 	}
-	defer s.Stop(ctx)
+	defer s.Close(ctx)
 	code := artifacttest.Seal(t, &capartifact.Artifact{ProtocolVersion: capprotocol.ProtocolVersion, Guarantees: capartifact.PolicyGuarantees{Deterministic: true}})
 	c := &capcontract.Contract{Artifact: code}
 	input := capdeployment.DeploymentInput{ChainID: "copy", Sender: "test"}
@@ -142,8 +142,8 @@ func TestRecoverableCopiesContextAndBindsExecutionIdentity(t *testing.T) {
 		}
 		return &capexecution.ExecuteResult{Data: []byte{1, 0, 0, 0, 0, 0, 0, 0}, Type: binary.Schema{Kind: "int64"}}, nil
 	})
-	deps := RecoveryDependencies{State: s, Executor: exec, Contracts: readerFunc(func(context.Context, string) (*capcontract.Contract, error) { return c, nil })}
-	b, e := NewRecovery(RecoverableOptions{ExecutionID: "v1"}, deps)
+	deps := RecoverableDeps{State: s, Executor: exec, Contracts: resolverFunc(func(context.Context, string) (*capcontract.Contract, error) { return c, nil })}
+	b, e := NewRecoverable(RecoverableConfig{ExecutionID: "v1"}, deps)
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -154,7 +154,7 @@ func TestRecoverableCopiesContextAndBindsExecutionIdentity(t *testing.T) {
 	height = 7
 	args[0] = uint64(18446744073709551615)
 	request.Calls[0].Function = "F"
-	different, e := NewRecovery(RecoverableOptions{ExecutionID: "v2"}, deps)
+	different, e := NewRecoverable(RecoverableConfig{ExecutionID: "v2"}, deps)
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -165,10 +165,10 @@ func TestRecoverableCopiesContextAndBindsExecutionIdentity(t *testing.T) {
 
 type unusedRecoveryStore struct{ capbatch.RecoverableBatchStore }
 
-func TestRecoverableRejectsEmptyContractReaderResult(t *testing.T) {
+func TestRecoverableRejectsEmptyContractResolverResult(t *testing.T) {
 	for _, empty := range []*capcontract.Contract{nil, {Address: "a"}} {
-		reader := readerFunc(func(context.Context, string) (*capcontract.Contract, error) { return empty, nil })
-		b, err := NewRecovery(RecoverableOptions{ExecutionID: "rules-v1"}, RecoveryDependencies{State: &unusedRecoveryStore{}, Executor: executorFunc(func(context.Context, capexecution.ExecutionRequest, capstate.ReadWriter) (*capexecution.ExecuteResult, error) {
+		reader := resolverFunc(func(context.Context, string) (*capcontract.Contract, error) { return empty, nil })
+		b, err := NewRecoverable(RecoverableConfig{ExecutionID: "rules-v1"}, RecoverableDeps{State: &unusedRecoveryStore{}, Executor: executorFunc(func(context.Context, capexecution.ExecutionRequest, capstate.ReadWriter) (*capexecution.ExecuteResult, error) {
 			panic("invalid contract reached execution")
 		}), Contracts: reader})
 		if err != nil {

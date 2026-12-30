@@ -1,7 +1,7 @@
 package builder
 
 import (
-	sandbox "github.com/lengzhao/vm/plugins/sandbox/docker"
+	sandbox "github.com/lengzhao/vm/sandbox/docker"
 	"testing"
 )
 

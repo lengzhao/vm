@@ -8,12 +8,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/lengzhao/vm/artifact/artifacttest"
+	"github.com/lengzhao/vm/callcontext"
 	capartifact "github.com/lengzhao/vm/cap/artifact"
 	caphost "github.com/lengzhao/vm/cap/host"
 	capprotocol "github.com/lengzhao/vm/cap/protocol"
 	caprunner "github.com/lengzhao/vm/cap/runner"
-	"github.com/lengzhao/vm/plugins/artifact/artifacttest"
-	"github.com/lengzhao/vm/plugins/callcontext"
 )
 
 type observedArgument struct {

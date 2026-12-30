@@ -12,7 +12,7 @@ import (
 	"github.com/lengzhao/vm/cap/artifact"
 )
 
-var _ func(context.Context, assembly.Config) (vm.Runtime, error) = vm.Open
+var _ func(context.Context, assembly.Config) (*vm.Runtime, error) = vm.Open
 
 var startupFailure = errors.New("startup rejected")
 
@@ -25,13 +25,13 @@ type testApp struct {
 func (a *testApp) Compile(context.Context, string) (*artifact.Artifact, error) {
 	return &artifact.Artifact{}, nil
 }
-func (a *testApp) Start(context.Context) error {
+func (a *testApp) Prepare(context.Context) error {
 	if a.failStart {
 		return startupFailure
 	}
 	return nil
 }
-func (a *testApp) Stop(context.Context) error { a.stops++; return nil }
+func (a *testApp) Close(context.Context) error { a.stops++; return nil }
 
 func init() {
 	pluginkit.Register("test/root-runtime", func(c struct {

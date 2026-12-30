@@ -4,11 +4,11 @@ package main
 import (
 	"context"
 	"fmt"
-	binary "github.com/lengzhao/binary"
 	"log"
 	"os"
 
-	"github.com/lengzhao/vm/assembly"
+	binary "github.com/lengzhao/binary"
+	"github.com/lengzhao/vm"
 
 	capdeployment "github.com/lengzhao/vm/cap/deployment"
 	capexecution "github.com/lengzhao/vm/cap/execution"
@@ -25,7 +25,7 @@ func main() {
 		log.Fatal(err)
 	}
 	defer file.Close()
-	rt, err := assembly.Load(context.Background(), file)
+	rt, err := vm.Load(context.Background(), file)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -38,7 +38,7 @@ func main() {
 		log.Print(err)
 	}
 }
-func run(rt *assembly.Runtime) error {
+func run(rt *vm.Runtime) error {
 	c, err := rt.App().Compile(context.Background(), "package main\n\nfunc Add(a, b int64) int64 { return a + b }\n")
 	if err != nil {
 		return err

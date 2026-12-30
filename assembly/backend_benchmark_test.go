@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/lengzhao/vm"
+
 	"github.com/lengzhao/vm/assembly"
 
 	capdeployment "github.com/lengzhao/vm/cap/deployment"
@@ -48,14 +50,15 @@ func BenchmarkBackend(b *testing.B) {
 			case "docker":
 				cc["config"].(map[string]any)["targetOS"] = "linux"
 				cfg.Plugins["runner"] = map[string]any{"use": "runner/docker", "config": map[string]any{"sandbox": map[string]any{"image": image}}}
-				cfg.Plugins["validator"].(map[string]any)["config"] = map[string]any{"targetOS": "linux"}
+				cfg.Plugins["validator"].(map[string]any)["config"].(map[string]any)["targetOS"] = "linux"
 			case "wazero":
 				cc["use"] = "compiler/wasip1"
-				cfg.Plugins["runner"] = map[string]any{"use": "runner/wazero", "config": map[string]any{"vm": "compiler", "memoryMB": 256}}
-				cfg.Plugins["validator"].(map[string]any)["config"] = map[string]any{"targetOS": "wasip1", "targetArch": "wasm"}
+				cfg.Plugins["runner"] = map[string]any{"use": "runner/wazero", "config": map[string]any{"engine": "compiler", "memoryMB": 256}}
+				cfg.Plugins["validator"].(map[string]any)["config"].(map[string]any)["targetOS"] = "wasip1"
+				cfg.Plugins["validator"].(map[string]any)["config"].(map[string]any)["targetArch"] = "wasm"
 			}
 			ctx := context.Background()
-			rt, err := assembly.Build(ctx, cfg)
+			rt, err := vm.Open(ctx, cfg)
 			if err != nil {
 				b.Fatal(err)
 			}

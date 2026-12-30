@@ -56,7 +56,7 @@ func (e *Service) execute(ctx context.Context, req capexecution.ExecutionRequest
 	if req.Address == "" || req.Function == "" {
 		return nil, &capprotocol.ExecutionError{Code: capprotocol.CodeInvalidRequest, Message: "contract address and function required"}
 	}
-	ctx, cancel := context.WithTimeout(ctx, e.timeout)
+	ctx, cancel := capexecution.Budget(ctx, e.timeout)
 	defer cancel()
 	tx, err := e.deps.State.Begin(ctx)
 	if err != nil {

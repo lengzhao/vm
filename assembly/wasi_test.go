@@ -3,12 +3,16 @@ package assembly_test
 import (
 	"context"
 	"errors"
+	"github.com/lengzhao/vm/cap/builder"
+	"github.com/lengzhao/vm/cap/policy"
 	"os"
 	"reflect"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/lengzhao/vm"
 
 	"github.com/lengzhao/vm/assembly"
 
@@ -25,10 +29,10 @@ func wasiConfig(t testing.TB) assembly.Config {
 	// These integration tests verify semantics, not latency: race instruments
 	// wazero's compiler, and a nested call JITs two complete Go modules.
 	// Dedicated runner tests retain short deadlines to verify interruption.
-	cfg := assembly.DefaultConfig(assembly.Options{ContractStorageDir: t.TempDir(), EnableSecurityChecks: false, EnableGasMetering: true, MaxGasLimit: 1000000, ExecutionTimeout: 90 * time.Second})
+	cfg := assembly.DefaultConfig(assembly.Options{Target: builder.Target{OS: "wasip1", Arch: "wasm"}, ContractStorageDir: t.TempDir(), EnableSecurityChecks: false, EnableGasMetering: true, MaxGasLimit: 1000000, ExecutionTimeout: 90 * time.Second})
 	cfg.Plugins["compiler"].(map[string]any)["use"] = "compiler/wasip1"
 	cfg.Plugins["runner"] = map[string]any{"use": "runner/wazero", "config": map[string]any{"timeout": "60s", "memoryMB": 128, "engine": "compiler"}}
-	cfg.Plugins["validator"].(map[string]any)["config"] = map[string]any{"targetOS": "wasip1", "targetArch": "wasm"}
+
 	if binary := os.Getenv("VM_TEST_TINYGO"); binary != "" {
 		cfg.Plugins["policy"].(map[string]any)["config"].(map[string]any)["intBits"] = 32
 		cfg.Plugins["builder"] = map[string]any{"use": "builder/tinygo", "config": map[string]any{"binary": binary, "goRoot": os.Getenv("VM_TEST_TINYGO_GOROOT"), "wasmOpt": os.Getenv("VM_TEST_WASMOPT")}}
@@ -36,10 +40,10 @@ func wasiConfig(t testing.TB) assembly.Config {
 	}
 	return cfg
 }
-func loadWASI(t testing.TB, source string) (*assembly.Runtime, string) {
+func loadWASI(t testing.TB, source string) (*vm.Runtime, string) {
 	t.Helper()
 	ctx := context.Background()
-	rt, err := assembly.Build(ctx, wasiConfig(t))
+	rt, err := vm.Open(ctx, wasiConfig(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -198,9 +202,10 @@ func TestWASIMatchesNativeAndConcurrentCalls(t *testing.T) {
 			cfg = assembly.DefaultConfig(assembly.Options{ContractStorageDir: t.TempDir(), EnableSecurityChecks: true, RequireDeterminism: true, EnableGasMetering: true, MaxGasLimit: 1000000})
 		} else {
 			cfg.Plugins["policy"].(map[string]any)["config"] = map[string]any{"enableSecurity": true, "deterministic": true, "intBits": codecIntegerBits()}
+			cfg.Plugins["validator"].(map[string]any)["config"].(map[string]any)["acceptedPolicies"] = []string{policy.SourceID(true, codecIntegerBits())}
 			cfg.Plugins["compiler"].(map[string]any)["config"].(map[string]any)["requireDeterminism"] = true
 		}
-		rt, err := assembly.Build(context.Background(), cfg)
+		rt, err := vm.Open(context.Background(), cfg)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -257,7 +262,7 @@ func TestWASIPresetBuildsWithoutStartingResources(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rt, err := assembly.Load(context.Background(), strings.NewReader(string(data)))
+	rt, err := vm.Load(context.Background(), strings.NewReader(string(data)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -269,7 +274,7 @@ func TestWASIPresetBuildsWithoutStartingResources(t *testing.T) {
 func TestWASIInterpreterChoice(t *testing.T) {
 	cfg := wasiConfig(t)
 	cfg.Plugins["runner"].(map[string]any)["config"].(map[string]any)["engine"] = "interpreter"
-	rt, err := assembly.Build(context.Background(), cfg)
+	rt, err := vm.Open(context.Background(), cfg)
 	if err != nil {
 		t.Fatal(err)
 	}

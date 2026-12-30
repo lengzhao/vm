@@ -9,13 +9,13 @@ import (
 	bolt "go.etcd.io/bbolt"
 
 	capstate "github.com/lengzhao/vm/cap/state"
-	"github.com/lengzhao/vm/plugins/statefile"
+	"github.com/lengzhao/vm/statefile"
 )
 
 var _ capstate.StateBackupper = (*Bolt)(nil)
 var _ capstate.StateInspector = (*Bolt)(nil)
 
-// Backup holds the store gate so Commit/Finalize/Stop cannot race the read
+// Backup holds the store gate so Commit/Finalize/Close cannot race the read
 // transaction or block bbolt mmap growth behind our own long-lived reader.
 // Cancellation is observed between writes; an arbitrary blocked Writer cannot
 // be forcibly interrupted. The caller must impose its own I/O deadline.

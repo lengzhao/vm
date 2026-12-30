@@ -3,15 +3,19 @@ package assembly_test
 import (
 	"context"
 	"errors"
+	"go/ast"
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/lengzhao/vm"
+	"github.com/lengzhao/vm/gosource"
+	"github.com/lengzhao/vm/plugins/frontend/golang"
 
 	"github.com/lengzhao/pluginkit"
 	"github.com/lengzhao/pluginkit/build"
 
 	binary "github.com/lengzhao/binary"
-	"github.com/lengzhao/vm/abi"
 	"github.com/lengzhao/vm/assembly"
 	capapp "github.com/lengzhao/vm/cap/app"
 	capartifact "github.com/lengzhao/vm/cap/artifact"
@@ -19,35 +23,28 @@ import (
 	capdeployment "github.com/lengzhao/vm/cap/deployment"
 	capexecution "github.com/lengzhao/vm/cap/execution"
 	capgas "github.com/lengzhao/vm/cap/gas"
-	cappolicy "github.com/lengzhao/vm/cap/policy"
 	caprunner "github.com/lengzhao/vm/cap/runner"
-	abiplugin "github.com/lengzhao/vm/plugins/abi"
 	gasplugin "github.com/lengzhao/vm/plugins/gas"
 )
 
 var rejected = errors.New("test capability rejected input")
 
-type rejectingABI struct{}
-
-func (*rejectingABI) Generate(string) (*abi.ABI, error) { return nil, rejected }
-
 type rejectingPolicy struct{}
 
-func (*rejectingPolicy) Review(string) error { return rejected }
-func (*rejectingPolicy) ID() string          { return "test-policy-v1" }
+func (*rejectingPolicy) Review(*gosource.Source) error { return rejected }
+func (*rejectingPolicy) ID() string                    { return "test-policy-v1" }
 
 type rejectingProfiler struct{}
 
-func (*rejectingProfiler) BuildProfile(string) (*capgas.GasProfile, error) { return nil, rejected }
+func (*rejectingProfiler) BuildProfile(*ast.File) (*capgas.GasProfile, error) { return nil, rejected }
 func (*rejectingProfiler) Estimate(*capgas.GasProfile, string, uint64) (uint64, map[string]uint64, error) {
 	return 0, nil, rejected
 }
 
-type incrementInjector struct{}
+type incrementFrontend struct{ *golang.Frontend }
 
-func (*incrementInjector) InjectGas(s string) (string, error) {
-	p, _ := gasplugin.NewInjector(gasplugin.Config{})
-	return p.InjectGas(strings.ReplaceAll(s, "return 1", "return 2"))
+func (f *incrementFrontend) Prepare(ctx context.Context, source string) (capcompiler.Prepared, error) {
+	return f.Frontend.Prepare(ctx, strings.ReplaceAll(source, "return 1", "return 2"))
 }
 
 type trackingMeters struct {
@@ -69,20 +66,25 @@ type cycleDeps struct {
 }
 
 func init() {
-	pluginkit.Register("test/abi-reject", func(testConfig) (capcompiler.ABIGenerator, error) { return &rejectingABI{}, nil })
-	pluginkit.Register("test/policy-reject", func(testConfig) (cappolicy.SourcePolicy, error) { return &rejectingPolicy{}, nil })
+	pluginkit.Register("test/policy-reject", func(testConfig) (gosource.SourcePolicy, error) { return &rejectingPolicy{}, nil })
 	pluginkit.Register("test/profile-reject", func(testConfig) (capgas.GasProfiler, error) { return &rejectingProfiler{}, nil })
-	pluginkit.Register("test/increment", func(testConfig) (capgas.GasInjector, error) { return &incrementInjector{}, nil })
+	pluginkit.Register("test/increment", func(c golang.Config, d golang.Deps) (*incrementFrontend, error) {
+		f, err := golang.New(c, d)
+		if err != nil {
+			return nil, err
+		}
+		return &incrementFrontend{f}, nil
+	})
 	pluginkit.Register("test/tracking-meters", func(testConfig) (*trackingMeters, error) { return &trackingMeters{}, nil })
 	pluginkit.Register("test/cycle", func(_ testConfig, d cycleDeps) (caprunner.Runner, error) { return d.Runner, nil })
 }
 
 func TestCompilerUsesInjectedCapabilities(t *testing.T) {
-	for _, tt := range []struct{ id, use string }{{"abi", "test/abi-reject"}, {"policy", "test/policy-reject"}, {"profiler", "test/profile-reject"}} {
+	for _, tt := range []struct{ id, use string }{{"policy", "test/policy-reject"}, {"profiler", "test/profile-reject"}} {
 		t.Run(tt.id, func(t *testing.T) {
 			cfg := assembly.DefaultConfig(assembly.Options{ContractStorageDir: t.TempDir()})
 			cfg.Plugins[tt.id] = map[string]any{"use": tt.use}
-			rt, err := assembly.Build(context.Background(), cfg)
+			rt, err := vm.Open(context.Background(), cfg)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -99,10 +101,10 @@ func TestCompilerUsesInjectedCapabilities(t *testing.T) {
 	}
 }
 
-func TestInjectorChangesArtifactAndCache(t *testing.T) {
+func TestFrontendChangesArtifactAndCache(t *testing.T) {
 	source := "package main\n\nfunc Answer() int64 { return 1 }\n"
 	cfg := assembly.DefaultConfig(assembly.Options{ContractStorageDir: t.TempDir()})
-	original, err := assembly.Build(context.Background(), cfg)
+	original, err := vm.Open(context.Background(), cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -111,8 +113,8 @@ func TestInjectorChangesArtifactAndCache(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg.Plugins["injector"] = map[string]any{"use": "test/increment"}
-	modified, err := assembly.Build(context.Background(), cfg)
+	cfg.Plugins["frontend"].(map[string]any)["use"] = "test/increment"
+	modified, err := vm.Open(context.Background(), cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -138,7 +140,7 @@ func TestInjectorChangesArtifactAndCache(t *testing.T) {
 func TestInjectedMetersAreIndependent(t *testing.T) {
 	cfg := assembly.DefaultConfig(assembly.Options{ContractStorageDir: t.TempDir(), EnableGasMetering: true, MaxGasLimit: 10000})
 	cfg.Plugins["meters"] = map[string]any{"use": "test/tracking-meters"}
-	rt, err := assembly.Build(context.Background(), cfg)
+	rt, err := vm.Open(context.Background(), cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -181,23 +183,19 @@ func TestInjectedMetersAreIndependent(t *testing.T) {
 func TestCycleIsRejected(t *testing.T) {
 	cfg := assembly.DefaultConfig(assembly.Options{ContractStorageDir: t.TempDir()})
 	cfg.Plugins["runner"] = map[string]any{"use": "test/cycle", "deps": map[string]any{"runner": "runner"}}
-	if _, err := assembly.Build(context.Background(), cfg); err == nil || !strings.Contains(strings.ToLower(err.Error()), "cycl") {
+	if _, err := vm.Open(context.Background(), cfg); err == nil || !strings.Contains(strings.ToLower(err.Error()), "cycl") {
 		t.Fatalf("expected cycle error, got %v", err)
 	}
 }
 
-type lifecycleABI struct{ events []string }
+type lifecycleProbe struct{ events []string }
 
-func (p *lifecycleABI) Generate(s string) (*abi.ABI, error) {
-	a, _ := abiplugin.New(abiplugin.Config{})
-	return a.Generate(s)
-}
-func (p *lifecycleABI) Start(context.Context) error {
-	p.events = append(p.events, "abi.start")
+func (p *lifecycleProbe) Prepare(context.Context) error {
+	p.events = append(p.events, "probe.start")
 	return nil
 }
-func (p *lifecycleABI) Stop(context.Context) error {
-	p.events = append(p.events, "abi.stop")
+func (p *lifecycleProbe) Close(context.Context) error {
+	p.events = append(p.events, "probe.stop")
 	return nil
 }
 
@@ -205,43 +203,43 @@ type lifecycleConfig struct {
 	Fail bool `json:"fail"`
 }
 type lifecycleDeps struct {
-	ABI *lifecycleABI `json:"abi"`
+	ABI *lifecycleProbe `json:"probe"`
 }
 type lifecycleRunner struct {
-	abi  *lifecycleABI
+	abi  *lifecycleProbe
 	fail bool
 }
 
 func (r *lifecycleRunner) Run(context.Context, *capartifact.Artifact, caprunner.CallRequest) (*caprunner.CallResult, error) {
 	return &caprunner.CallResult{Type: binary.Schema{Kind: "unit"}}, nil
 }
-func (r *lifecycleRunner) Start(context.Context) error {
+func (r *lifecycleRunner) Prepare(context.Context) error {
 	r.abi.events = append(r.abi.events, "runner.start")
 	if r.fail {
 		return rejected
 	}
 	return nil
 }
-func (r *lifecycleRunner) Stop(context.Context) error {
+func (r *lifecycleRunner) Close(context.Context) error {
 	r.abi.events = append(r.abi.events, "runner.stop")
 	return nil
 }
 func init() {
-	pluginkit.Register("test/lifecycle-abi", func(testConfig) (*lifecycleABI, error) { return &lifecycleABI{}, nil })
+	pluginkit.Register("test/lifecycle-probe", func(testConfig) (*lifecycleProbe, error) { return &lifecycleProbe{}, nil })
 	pluginkit.Register("test/lifecycle-runner", func(c lifecycleConfig, d lifecycleDeps) (caprunner.Runner, error) {
 		return &lifecycleRunner{abi: d.ABI, fail: c.Fail}, nil
 	})
 }
 func TestLifecycleDependencyOrderAndIdempotence(t *testing.T) {
 	cfg := assembly.DefaultConfig(assembly.Options{ContractStorageDir: t.TempDir()})
-	cfg.Plugins["abi"] = map[string]any{"use": "test/lifecycle-abi"}
-	cfg.Plugins["runner"] = map[string]any{"use": "test/lifecycle-runner", "deps": map[string]any{"abi": "abi"}}
-	rt, err := assembly.Build(context.Background(), cfg)
+	cfg.Plugins["probe"] = map[string]any{"use": "test/lifecycle-probe"}
+	cfg.Plugins["runner"] = map[string]any{"use": "test/lifecycle-runner", "deps": map[string]any{"probe": "probe"}}
+	rt, err := vm.Open(context.Background(), cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, _ := build.GetByID[*lifecycleABI](rt.Result, "abi")
-	if got := strings.Join(p.events, ","); got != "abi.start,runner.start" {
+	p, _ := build.GetByID[*lifecycleProbe](rt.Result, "probe")
+	if got := strings.Join(p.events, ","); got != "probe.start,runner.start" {
 		t.Fatal(got)
 	}
 	if err := rt.Stop(context.Background()); err != nil {
@@ -250,7 +248,7 @@ func TestLifecycleDependencyOrderAndIdempotence(t *testing.T) {
 	if err := rt.Stop(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if got := strings.Join(p.events, ","); got != "abi.start,runner.start,runner.stop,abi.stop" {
+	if got := strings.Join(p.events, ","); got != "probe.start,runner.start,runner.stop,probe.stop" {
 		t.Fatal(got)
 	}
 }
@@ -270,17 +268,17 @@ func TestFailedStartIsRolledBack(t *testing.T) {
 var failureProbeMu sync.Mutex
 var failureProbe *[]string
 
-// This constructor only links a test recorder; production plugins acquire resources in Start.
+// This constructor only links a test recorder; production plugins acquire resources in Prepare.
 type failureRunner struct{ events *[]string }
 
 func (r *failureRunner) Run(context.Context, *capartifact.Artifact, caprunner.CallRequest) (*caprunner.CallResult, error) {
 	return nil, nil
 }
-func (r *failureRunner) Start(context.Context) error {
+func (r *failureRunner) Prepare(context.Context) error {
 	*r.events = append(*r.events, "start")
 	return rejected
 }
-func (r *failureRunner) Stop(ctx context.Context) error {
+func (r *failureRunner) Close(ctx context.Context) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -290,14 +288,14 @@ func (r *failureRunner) Stop(ctx context.Context) error {
 func init() {
 	pluginkit.Register("test/fail-start", func(testConfig) (caprunner.Runner, error) { return &failureRunner{events: failureProbe}, nil })
 }
-func newFailureRuntime(t *testing.T, events *[]string) *assembly.Runtime {
+func newFailureRuntime(t *testing.T, events *[]string) *vm.Runtime {
 	t.Helper()
 	failureProbeMu.Lock()
 	defer failureProbeMu.Unlock()
 	failureProbe = events
 	cfg := assembly.DefaultConfig(assembly.Options{ContractStorageDir: t.TempDir()})
 	cfg.Plugins["runner"] = map[string]any{"use": "test/fail-start"}
-	rt, err := assembly.Build(context.Background(), cfg)
+	rt, err := vm.Open(context.Background(), cfg)
 	if !errors.Is(err, rejected) {
 		t.Fatalf("%v", err)
 	}
@@ -309,7 +307,7 @@ type cancelEngine struct {
 	cancel context.CancelFunc
 }
 
-func (e *cancelEngine) Start(context.Context) error { e.cancel(); return nil }
+func (e *cancelEngine) Prepare(context.Context) error { e.cancel(); return nil }
 
 var startCancel context.CancelFunc
 
@@ -329,7 +327,7 @@ func TestCancellationDuringFinalStartRollsBack(t *testing.T) {
 	cfg := assembly.DefaultConfig(assembly.Options{ContractStorageDir: t.TempDir()})
 	cfg.Plugins["cancel"] = map[string]any{"use": "test/cancel-engine", "deps": map[string]any{"app": "vm"}}
 	cfg.Root = "cancel"
-	rt, err := assembly.Build(ctx, cfg)
+	rt, err := vm.Open(ctx, cfg)
 	if !errors.Is(err, context.Canceled) {
 		if rt != nil {
 			rt.Stop(context.Background())
@@ -340,39 +338,39 @@ func TestCancellationDuringFinalStartRollsBack(t *testing.T) {
 
 type lifecycleEngine struct {
 	capapp.App
-	probe *lifecycleABI
+	probe *lifecycleProbe
 }
 
-func (e *lifecycleEngine) Start(context.Context) error {
+func (e *lifecycleEngine) Prepare(context.Context) error {
 	e.probe.events = append(e.probe.events, "engine.start")
 	return nil
 }
-func (e *lifecycleEngine) Stop(context.Context) error {
+func (e *lifecycleEngine) Close(context.Context) error {
 	e.probe.events = append(e.probe.events, "engine.stop")
 	return nil
 }
 func init() {
 	pluginkit.Register("test/lifecycle-engine", func(_ testConfig, d struct {
-		App capapp.App    `json:"app"`
-		ABI *lifecycleABI `json:"abi"`
+		App capapp.App      `json:"app"`
+		ABI *lifecycleProbe `json:"probe"`
 	}) (capapp.App, error) {
 		return &lifecycleEngine{App: d.App, probe: d.ABI}, nil
 	})
 }
 func TestCustomEngineStopIsCalled(t *testing.T) {
 	cfg := assembly.DefaultConfig(assembly.Options{ContractStorageDir: t.TempDir()})
-	cfg.Plugins["abi"] = map[string]any{"use": "test/lifecycle-abi"}
-	cfg.Plugins["custom"] = map[string]any{"use": "test/lifecycle-engine", "deps": map[string]any{"app": "vm", "abi": "abi"}}
+	cfg.Plugins["probe"] = map[string]any{"use": "test/lifecycle-probe"}
+	cfg.Plugins["custom"] = map[string]any{"use": "test/lifecycle-engine", "deps": map[string]any{"app": "vm", "probe": "probe"}}
 	cfg.Root = "custom"
-	rt, err := assembly.Build(context.Background(), cfg)
+	rt, err := vm.Open(context.Background(), cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
-	probe, _ := build.GetByID[*lifecycleABI](rt.Result, "abi")
+	probe, _ := build.GetByID[*lifecycleProbe](rt.Result, "probe")
 	if err := rt.Stop(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if got := strings.Join(probe.events, ","); got != "abi.start,engine.start,engine.stop,abi.stop" {
+	if got := strings.Join(probe.events, ","); got != "probe.start,engine.start,engine.stop,probe.stop" {
 		t.Fatal(got)
 	}
 }
@@ -382,7 +380,7 @@ type readyMeters struct {
 	started bool
 }
 
-func (f *readyMeters) Start(context.Context) error { f.started = true; return nil }
+func (f *readyMeters) Prepare(context.Context) error { f.started = true; return nil }
 func (f *readyMeters) NewMeter() capgas.GasMetering {
 	if !f.started {
 		return nil
@@ -395,7 +393,7 @@ func init() {
 func TestMeterFactoryStartsBeforeUse(t *testing.T) {
 	cfg := assembly.DefaultConfig(assembly.Options{ContractStorageDir: t.TempDir(), EnableGasMetering: true, MaxGasLimit: 10000})
 	cfg.Plugins["meters"] = map[string]any{"use": "test/ready-meters"}
-	rt, err := assembly.Build(context.Background(), cfg)
+	rt, err := vm.Open(context.Background(), cfg)
 	if err != nil {
 		t.Fatal(err)
 	}

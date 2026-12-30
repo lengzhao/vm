@@ -7,7 +7,7 @@ import (
 
 	"github.com/tetratelabs/wazero"
 
-	execution "github.com/lengzhao/vm/plugins/hostprotocol"
+	execution "github.com/lengzhao/vm/hostprotocol"
 )
 
 type compiledCode struct {
@@ -96,7 +96,7 @@ func (c *compilationCaches) close(entry *compiledCode) error {
 	return err
 }
 
-func (r *Runner) Stop(ctx context.Context) error {
+func (r *Runner) Close(ctx context.Context) error {
 	if ctx == nil {
 		ctx = context.Background()
 	}

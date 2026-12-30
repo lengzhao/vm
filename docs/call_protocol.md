@@ -1,6 +1,6 @@
-# ABI v2 与调用协议 v4
+# ABI v3 与调用协议 v4
 
-当前只支持 ABI v2、协议 v4。旧产物需要重新编译部署，不自动探测或兼容 JSON 业务结果。
+当前只支持 ABI v3、协议 v4。旧产物需要重新编译部署，不自动探测或兼容 JSON 业务结果。
 
 ## 业务类型
 
@@ -8,7 +8,7 @@
 
 禁止 int/uint/uintptr、浮点、map、interface、指针、递归类型、自定义 BinaryMarshaler/BinaryUnmarshaler，以及任何 binary 标签。结构体字段必须全部导出，不允许嵌入字段。公开泛型函数仍拒绝，SDK 的泛型辅助函数可供合约内部使用。
 
-`abi.ExtractCallableABI` 用 go/types 解析签名并记录 schema；Compile 与 GenerateABI 共享同一校验。字段按声明顺序，schema 比较包含字段名，包路径/类型别名不参与身份比较。字段重排/增删/改类型需要迁移；Object 的 raw 字节不包含类型身份，不应尝试从字节猜测类型。
+`gosource.ExtractCallableABI` 用 go/types 解析签名并记录 schema；Compile 与 GenerateABI 共享同一校验。字段按声明顺序，schema 比较包含字段名，包路径/类型别名不参与身份比较。字段重排/增删/改类型需要迁移；Object 的 raw 字节不包含类型身份，不应尝试从字节猜测类型。
 
 ## binary payload
 

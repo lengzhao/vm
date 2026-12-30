@@ -4,20 +4,13 @@ import (
 	"context"
 	"testing"
 
+	"github.com/lengzhao/vm/artifact/artifacttest"
 	capartifact "github.com/lengzhao/vm/cap/artifact"
 	capprotocol "github.com/lengzhao/vm/cap/protocol"
-	"github.com/lengzhao/vm/plugins/artifact/artifacttest"
 )
 
-type customPolicy struct{}
-
-func (customPolicy) ID() string          { return "custom-v2" }
-func (customPolicy) Review(string) error { return nil }
-func (customPolicy) Guarantees() capartifact.PolicyGuarantees {
-	return capartifact.PolicyGuarantees{Deterministic: true}
-}
 func TestArtifactGuarantees(t *testing.T) {
-	v, err := NewArtifactValidator(ArtifactOptions{}, customPolicy{})
+	v, err := NewArtifactValidator(ArtifactOptions{AcceptedPolicies: []string{"custom-v2"}, RequiredGuarantees: capartifact.PolicyGuarantees{Deterministic: true}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -44,31 +37,27 @@ func TestArtifactGuarantees(t *testing.T) {
 	}
 }
 
-type plainPolicy struct{}
-
-func (plainPolicy) ID() string          { return "custom-deterministic-looking-name" }
-func (plainPolicy) Review(string) error { return nil }
 func TestArtifactOptions(t *testing.T) {
 	t.Run("identity is not a guarantee", func(t *testing.T) {
-		v, err := NewArtifactValidator(ArtifactOptions{}, plainPolicy{})
+		v, err := NewArtifactValidator(ArtifactOptions{AcceptedPolicies: []string{"custom-deterministic-looking-name"}})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := v.ValidateArtifact(context.Background(), artifacttest.Seal(t, &capartifact.Artifact{ProtocolVersion: capprotocol.ProtocolVersion, SourcePolicy: plainPolicy{}.ID()})); err != nil {
+		if err := v.ValidateArtifact(context.Background(), artifacttest.Seal(t, &capartifact.Artifact{ProtocolVersion: capprotocol.ProtocolVersion, SourcePolicy: "custom-deterministic-looking-name"})); err != nil {
 			t.Fatal(err)
 		}
 	})
 	t.Run("explicit requirement", func(t *testing.T) {
-		v, err := NewArtifactValidator(ArtifactOptions{RequiredGuarantees: capartifact.PolicyGuarantees{Deterministic: true}}, plainPolicy{})
+		v, err := NewArtifactValidator(ArtifactOptions{RequiredGuarantees: capartifact.PolicyGuarantees{Deterministic: true}, AcceptedPolicies: []string{"custom-deterministic-looking-name"}})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if v.ValidateArtifact(context.Background(), artifacttest.Seal(t, &capartifact.Artifact{ProtocolVersion: capprotocol.ProtocolVersion, SourcePolicy: plainPolicy{}.ID()})) == nil {
+		if v.ValidateArtifact(context.Background(), artifacttest.Seal(t, &capartifact.Artifact{ProtocolVersion: capprotocol.ProtocolVersion, SourcePolicy: "custom-deterministic-looking-name"})) == nil {
 			t.Fatal("missing guarantee accepted")
 		}
 	})
 	t.Run("explicit accepted policies", func(t *testing.T) {
-		v, err := NewArtifactValidator(ArtifactOptions{AcceptedPolicies: []string{"custom-v3"}}, customPolicy{})
+		v, err := NewArtifactValidator(ArtifactOptions{AcceptedPolicies: []string{"custom-v3"}})
 		if err != nil {
 			t.Fatal(err)
 		}

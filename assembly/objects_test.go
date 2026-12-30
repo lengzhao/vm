@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/lengzhao/vm"
+
 	"github.com/lengzhao/pluginkit"
 
 	"github.com/lengzhao/vm/assembly"
@@ -71,17 +73,17 @@ func TestOwnedObjectsRealExecutionRecoveryAndAuthorization(t *testing.T) {
 	ctx := context.Background()
 	cfg := objectsConfig(t)
 	cfg.Plugins["runner"] = map[string]any{"use": "test/recovery-runner", "config": map[string]any{"fail": false}}
-	rt, e := assembly.Build(ctx, cfg)
+	rt, e := openGraph[capbatch.RecoverableBatchExecutor](ctx, cfg)
 	if e != nil {
 		t.Fatal(e)
 	}
 	defer func() { rt.Stop(ctx) }()
-	c, e := rt.App().Compile(ctx, ownedContract)
+	c, e := rt.VM.Compile(ctx, ownedContract)
 	if e != nil {
 		t.Fatal(e)
 	}
 	deploy := func(n uint64) string {
-		a, e := rt.App().Deploy(ctx, capdeployment.DeploymentRequest{Artifact: c, Input: capdeployment.DeploymentInput{ChainID: "owned", Sender: "test", Nonce: n}})
+		a, e := rt.VM.Deploy(ctx, capdeployment.DeploymentRequest{Artifact: c, Input: capdeployment.DeploymentInput{ChainID: "owned", Sender: "test", Nonce: n}})
 		if e != nil {
 			t.Fatal(e)
 		}
@@ -94,7 +96,7 @@ func TestOwnedObjectsRealExecutionRecoveryAndAuthorization(t *testing.T) {
 	}
 	run := func(r capexecution.ExecutionRequest, fail bool) *capexecution.ExecuteResult {
 		t.Helper()
-		v, e := rt.App().Execute(ctx, r)
+		v, e := rt.VM.Execute(ctx, r)
 		if (e != nil) != fail {
 			t.Fatalf("%s: %v", r.Function, e)
 		}
@@ -128,7 +130,7 @@ func TestOwnedObjectsRealExecutionRecoveryAndAuthorization(t *testing.T) {
 			inst.Value.(*recoveryFaultRunner).fail.Store(true)
 		}
 	}
-	batch := rt.App().(capbatch.RecoverableBatchExecutor)
+	batch := rt.Batch
 	items, e := batch.ExecuteRecoverableBatch(ctx, batchReq)
 	if e == nil || len(items) != 3 {
 		t.Fatal(items, e)
@@ -139,11 +141,11 @@ func TestOwnedObjectsRealExecutionRecoveryAndAuthorization(t *testing.T) {
 	if e = rt.Stop(ctx); e != nil {
 		t.Fatal(e)
 	}
-	rt, e = assembly.Build(ctx, cfg)
+	rt, e = openGraph[capbatch.RecoverableBatchExecutor](ctx, cfg)
 	if e != nil {
 		t.Fatal(e)
 	}
-	again, e := rt.App().(capbatch.RecoverableBatchExecutor).ExecuteRecoverableBatch(ctx, batchReq)
+	again, e := rt.Batch.ExecuteRecoverableBatch(ctx, batchReq)
 	if e != nil || len(again) != 4 || !reflect.DeepEqual(normalize(t, items), normalize(t, again[:3])) {
 		t.Fatal("replay differs", again, e)
 	}
@@ -151,12 +153,12 @@ func TestOwnedObjectsRealExecutionRecoveryAndAuthorization(t *testing.T) {
 		encoded(t, "final") {
 		t.Fatal(string(v.Data))
 	}
-	replay, e := rt.App().(capbatch.RecoverableBatchExecutor).ExecuteRecoverableBatch(ctx, batchReq)
+	replay, e := rt.Batch.ExecuteRecoverableBatch(ctx, batchReq)
 	if e != nil || !reflect.DeepEqual(normalize(t, again), normalize(t, replay)) {
 		t.Fatal("completed replay", e)
 	}
 	// EstimateGas DryRun uses the same scoped service, with caller-supplied context.
-	_, e = rt.App().EstimateGas(ctx, a, "Put", &capexecution.EstimateOptions{DryRun: true, Args: []any{"x", "dry"}, CallCtx: req(a, "bob", "Put").CallContext})
+	_, e = rt.VM.EstimateGas(ctx, a, "Put", &capexecution.EstimateOptions{DryRun: true, Args: []any{"x", "dry"}, CallCtx: req(a, "bob", "Put").CallContext})
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -184,7 +186,7 @@ func TestOwnedPresetMinimalCapabilitiesAndDisabledDefault(t *testing.T) {
 	cfg := objectsConfig(t)
 	cfg.Plugins["minimal"] = map[string]any{"use": "test/minimal-objects", "deps": map[string]any{"service": "objects"}}
 	cfg.Plugins["kernel"].(map[string]any)["deps"].(map[string]any)["objects"] = "minimal"
-	rt, e := assembly.Build(ctx, cfg)
+	rt, e := openGraph[capbatch.RecoverableBatchExecutor](ctx, cfg)
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -196,28 +198,29 @@ func TestOwnedPresetMinimalCapabilitiesAndDisabledDefault(t *testing.T) {
 	dir := t.TempDir()
 	config := strings.ReplaceAll(string(raw), "./contracts", filepath.Join(dir, "contracts"))
 	config = strings.ReplaceAll(config, "./state.db", filepath.Join(dir, "state.db"))
-	rt, e = assembly.Load(ctx, strings.NewReader(config))
+	rt, e = loadGraph[capbatch.RecoverableBatchExecutor](ctx, strings.NewReader(config))
 	if e != nil {
 		t.Fatal(e)
 	}
 	rt.Stop(ctx)
 	cfg = parallelConfig(t, 1)
 	cfg.Root = "vm"
-	rt, e = assembly.Build(ctx, cfg)
+	cfg.Roots = nil
+	single, e := vm.Open(ctx, cfg)
 	if e != nil {
 		t.Fatal(e)
 	}
-	defer rt.Stop(ctx)
-	c, e := rt.App().Compile(ctx, ownedContract)
+	defer single.Stop(ctx)
+	c, e := single.App().Compile(ctx, ownedContract)
 	if e != nil {
 		t.Fatal(e)
 	}
-	a, e := rt.App().Deploy(ctx, capdeployment.DeploymentRequest{Artifact: c, Input: capdeployment.DeploymentInput{ChainID: "disabled", Sender: "test"}})
+	a, e := single.App().Deploy(ctx, capdeployment.DeploymentRequest{Artifact: c, Input: capdeployment.DeploymentInput{ChainID: "disabled", Sender: "test"}})
 	if e != nil {
 		t.Fatal(e)
 	}
 	sender := caphost.Address("alice")
-	_, e = rt.App().Execute(ctx, capexecution.ExecutionRequest{Address: a, Function: "Create", Args: []any{"x"}, CallContext: &caphost.CallContext{Sender: &sender}})
+	_, e = single.App().Execute(ctx, capexecution.ExecutionRequest{Address: a, Function: "Create", Args: []any{"x"}, CallContext: &caphost.CallContext{Sender: &sender}})
 	var ee *capprotocol.ExecutionError
 	if !errors.As(e, &ee) || ee.Code != caphost.CodeStateFailure {
 		t.Fatal("disabled service accepted", e)

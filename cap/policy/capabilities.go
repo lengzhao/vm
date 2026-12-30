@@ -6,18 +6,11 @@ import (
 	capartifact "github.com/lengzhao/vm/cap/artifact"
 )
 
-// SourcePolicy is one versioned source-acceptance policy. Its ID identifies
-// semantics, rather than encoding an implementation or a security guarantee.
-type SourcePolicy interface {
-	Review(string) error
-	ID() string
-}
-
 type PolicyGuarantor interface {
 	Guarantees() capartifact.PolicyGuarantees
 }
 
-func GuaranteesOf(policy SourcePolicy) capartifact.PolicyGuarantees {
+func GuaranteesOf(policy any) capartifact.PolicyGuarantees {
 	if p, ok := policy.(PolicyGuarantor); ok {
 		return p.Guarantees()
 	}
@@ -31,3 +24,18 @@ type ArtifactValidator interface {
 
 // IntegerModel declares the platform integer width assumed by a source policy.
 type IntegerModel interface{ IntegerBits() int }
+
+const (
+	DevelopmentID   = "go-development-v6-stateless"
+	DeterministicID = "go-deterministic-v6-stateless"
+)
+
+func SourceID(deterministic bool, bits int) string {
+	if !deterministic {
+		return DevelopmentID
+	}
+	if bits == 32 {
+		return DeterministicID + "-int32"
+	}
+	return DeterministicID
+}

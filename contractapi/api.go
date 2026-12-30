@@ -3,9 +3,9 @@
 // reserved for the compiler-generated entry, not callable by contract source.
 package contractapi
 
-import "github.com/lengzhao/vm/plugins/contractruntime"
+import "github.com/lengzhao/vm/contractruntime"
 
-//go:generate go run ../plugins/contractruntime/cmd/gensdk
+//go:generate go run ../contractruntime/cmd/gensdk
 
 func BlockHeight() uint64            { return contractruntime.BlockHeight() }
 func BlockTime() uint64              { return contractruntime.BlockTime() }

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"sync"
 
+	"github.com/lengzhao/vm/callcontext"
 	capartifact "github.com/lengzhao/vm/cap/artifact"
 	capcall "github.com/lengzhao/vm/cap/call"
 	caphost "github.com/lengzhao/vm/cap/host"
@@ -13,8 +14,7 @@ import (
 	capprotocol "github.com/lengzhao/vm/cap/protocol"
 	caprunner "github.com/lengzhao/vm/cap/runner"
 	capstate "github.com/lengzhao/vm/cap/state"
-	"github.com/lengzhao/vm/plugins/callcontext"
-	"github.com/lengzhao/vm/plugins/objects/defaultobject"
+	"github.com/lengzhao/vm/defaultobject"
 )
 
 // callSession owns one temporary store for the entire tree. Only execute can
@@ -32,6 +32,7 @@ type callSession struct {
 func callError(code capprotocol.ErrorCode, message string) error {
 	return &capprotocol.ExecutionError{Code: code, Message: message}
 }
+
 func (s *callSession) fail(err error) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -40,7 +41,9 @@ func (s *callSession) fail(err error) error {
 	}
 	return s.err
 }
+
 func (s *callSession) failure() error { s.mu.Lock(); defer s.mu.Unlock(); return s.err }
+
 func (s *callSession) events(events []caphost.Event) error {
 	if len(events) == 0 {
 		return nil
@@ -80,11 +83,18 @@ func (s *callSession) run(ctx context.Context, contract *capartifact.Artifact, a
 	if e != nil {
 		return nil, s.fail(callError(capprotocol.CodeInvalidArguments, e.Error()))
 	}
-	if e = checkABI(contract, function, values, nil); e != nil {
+	call, e := checkABI(contract, function, values, nil)
+	if e != nil {
 		return nil, s.fail(e)
 	}
-	args = valueArgs(values)
-	f := &callFrame{readOnly: isView(contract, function), session: s, address: address, stack: stack, cc: cc}
+	return s.runChecked(ctx, contract, address, function, valueArgs(values), cc, stack, call)
+}
+
+func (s *callSession) runChecked(ctx context.Context, contract *capartifact.Artifact, address, function string, args []any, cc *caphost.CallContext, stack []string, call checkedCall) (*caprunner.CallResult, error) {
+	if err := s.failure(); err != nil {
+		return nil, err
+	}
+	f := &callFrame{readOnly: call.readOnly, session: s, address: address, stack: stack, cc: cc}
 	if cc.GasLimit != nil {
 		f.limit = *cc.GasLimit
 	}
@@ -145,15 +155,10 @@ func (s *callSession) run(ctx context.Context, contract *capartifact.Artifact, a
 			result.GasConsumed = f.floor
 		}
 		if err == nil {
-			err = checkResult(contract, function, capprotocol.Value{Type: result.Type, Data: result.Data})
+			err = call.checkResult(capprotocol.Value{Type: result.Type, Data: result.Data})
 		}
 		if err == nil {
-			if f.readOnly && len(result.Events) > 0 {
-				err = s.violation()
-			} else {
-				err = s.events(result.Events)
-			}
-			f.events = append(f.events, result.Events...)
+			err = f.recordEvents(result.Events)
 		}
 		result = &caprunner.CallResult{Data: result.Data, Type: result.Type, GasConsumed: result.GasConsumed, Events: f.events, Stdout: result.Stdout, Stderr: result.Stderr}
 	}
@@ -164,6 +169,7 @@ func (s *callSession) run(ctx context.Context, contract *capartifact.Artifact, a
 	}
 	return result, err
 }
+
 func (f *callFrame) Call(ctx context.Context, req capcall.CrossCallRequest) (*caprunner.CallResult, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -210,27 +216,28 @@ func (f *callFrame) Call(ctx context.Context, req capcall.CrossCallRequest) (*ca
 	if exceeded {
 		return reject(callError(capcall.CodeCallFailure, "cross-contract call limit exceeded"))
 	}
-	if f.readOnly && (!req.ViewOnly || len(req.Events) > 0) {
+	if f.readOnly && !req.ViewOnly {
 		return nil, s.violation()
 	}
-	if err := s.events(req.Events); err != nil {
+	if err := f.recordEvents(req.Events); err != nil {
 		return nil, err
 	}
-	f.events = append(f.events, req.Events...)
+
 	// An operation cannot detach the nested call from the root deadline, even if
 	// a custom runner supplies a fresh context.
 	childCtx, cancel := context.WithCancel(s.ctx)
 	defer cancel()
 	stop := context.AfterFunc(ctx, cancel)
 	defer stop()
-	contract, err := s.engine.Get(childCtx, req.Address)
+	contract, err := s.engine.Resolve(childCtx, req.Address)
 	if err != nil {
 		return reject(err)
 	}
-	if err := checkABI(contract.Artifact, req.Function, req.Args, req.ExpectedReturnType); err != nil {
+	call, err := checkABI(contract.Artifact, req.Function, req.Args, req.ExpectedReturnType)
+	if err != nil {
 		return reject(err)
 	}
-	if req.ViewOnly && !isView(contract.Artifact, req.Function) {
+	if req.ViewOnly && !call.readOnly {
 		return nil, s.violation()
 	}
 	childCC := *f.cc
@@ -239,7 +246,7 @@ func (f *callFrame) Call(ctx context.Context, req capcall.CrossCallRequest) (*ca
 	childCC.ContractAddress = &address
 	childCC.GasLimit = &remaining
 	stack := append(append([]string(nil), f.stack...), req.Address)
-	result, err := s.run(childCtx, contract.Artifact, req.Address, req.Function, valueArgs(req.Args), &childCC, stack)
+	result, err := s.runChecked(childCtx, contract.Artifact, req.Address, req.Function, valueArgs(req.Args), &childCC, stack, call)
 	if result != nil {
 		if result.GasConsumed > ^uint64(0)-req.GasConsumed {
 			return reject(callError(capprotocol.CodeGasLimitExceeded, "cross-contract gas overflow"))
@@ -272,15 +279,6 @@ func valueArgs(values []capprotocol.Value) []any {
 	return out
 }
 
-func isView(a *capartifact.Artifact, name string) bool {
-	for _, fn := range a.ABI.Functions {
-		if fn.Name == name {
-			return fn.View != nil && *fn.View
-		}
-	}
-	return false
-}
-
 func (s *callSession) violation() error {
 	return s.fail(callError(capcall.CodeCallFailure, "read-only frame violation"))
 }
@@ -290,8 +288,10 @@ type viewState struct{ s *callSession }
 func (v viewState) Get(ctx context.Context, k capstate.StateKey) ([]byte, bool, error) {
 	return v.s.tx.Get(ctx, k)
 }
+
 func (v viewState) Set(context.Context, capstate.StateKey, []byte) error { return v.s.violation() }
-func (v viewState) Delete(context.Context, capstate.StateKey) error      { return v.s.violation() }
+
+func (v viewState) Delete(context.Context, capstate.StateKey) error { return v.s.violation() }
 
 type viewObjects struct {
 	capobjects.ObjectSession
@@ -305,4 +305,15 @@ func (v viewObjects) Apply(ctx context.Context, c capobjects.ObjectCommand) (cap
 	default:
 		return capobjects.ObjectReply{}, v.s.violation()
 	}
+}
+
+func (f *callFrame) recordEvents(events []caphost.Event) error {
+	if f.readOnly && len(events) > 0 {
+		return f.session.violation()
+	}
+	if err := f.session.events(events); err != nil {
+		return err
+	}
+	f.events = append(f.events, events...)
+	return nil
 }

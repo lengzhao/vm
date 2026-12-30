@@ -18,5 +18,5 @@ TestEffectSurface 对照内置 SDK 模板检查签名和表覆盖。
 例如 Read@4:13 -> a@5:10 -> b@5:24 -> Object.Set (write)。
 
 静态分析不替代宿主帧权限和回滚检查。运行测试及静态检查可用
-go test ./abi ./plugins/abi ./plugins/frontend/... ./plugins/compiler/...
+go test ./cap/abi ./gosource ./plugins/frontend/... ./plugins/compiler/...
 及相同范围的 go vet。

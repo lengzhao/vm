@@ -1,9 +1,10 @@
 package gas
 
 import (
-	binary "github.com/lengzhao/binary"
 	"go/ast"
 	"reflect"
+
+	binary "github.com/lengzhao/binary"
 )
 
 func scalarReflect(name string) reflect.Type {

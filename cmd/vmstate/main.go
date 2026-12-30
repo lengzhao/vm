@@ -18,7 +18,7 @@ import (
 
 	capstate "github.com/lengzhao/vm/cap/state"
 	stateplugin "github.com/lengzhao/vm/plugins/state"
-	"github.com/lengzhao/vm/plugins/statefile"
+	"github.com/lengzhao/vm/statefile"
 )
 
 func main() {
@@ -117,10 +117,10 @@ func inspectSnapshot(ctx context.Context, path string, limit int) (out capstate.
 	if err != nil {
 		return out, err
 	}
-	if err = s.Start(ctx); err != nil {
+	if err = s.Prepare(ctx); err != nil {
 		return out, err
 	}
-	defer func() { err = errors.Join(err, s.Stop(context.Background())) }()
+	defer func() { err = errors.Join(err, s.Close(context.Background())) }()
 	return s.StateStats(ctx)
 }
 

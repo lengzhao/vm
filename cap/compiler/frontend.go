@@ -3,7 +3,7 @@ package compiler
 import (
 	"context"
 
-	"github.com/lengzhao/vm/abi"
+	"github.com/lengzhao/vm/cap/abi"
 	"github.com/lengzhao/vm/cap/artifact"
 	"github.com/lengzhao/vm/cap/gas"
 )

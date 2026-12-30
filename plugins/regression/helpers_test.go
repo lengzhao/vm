@@ -1,37 +1,37 @@
 package regression
 
 import (
-	capdeployment "github.com/lengzhao/vm/cap/deployment"
-
 	"testing"
 	"time"
 
+	"github.com/lengzhao/vm/gosource"
+	"github.com/lengzhao/vm/plugins/gopolicy"
+
+	"github.com/lengzhao/vm/artifact/artifacttest"
 	"github.com/lengzhao/vm/assembly"
+	"github.com/lengzhao/vm/callcontext"
 	capapp "github.com/lengzhao/vm/cap/app"
 	capartifact "github.com/lengzhao/vm/cap/artifact"
 	capcall "github.com/lengzhao/vm/cap/call"
 	capcompiler "github.com/lengzhao/vm/cap/compiler"
+	capdeployment "github.com/lengzhao/vm/cap/deployment"
 	capexecution "github.com/lengzhao/vm/cap/execution"
 	capgas "github.com/lengzhao/vm/cap/gas"
 	caphost "github.com/lengzhao/vm/cap/host"
 	cappolicy "github.com/lengzhao/vm/cap/policy"
 	capprotocol "github.com/lengzhao/vm/cap/protocol"
 	caprunner "github.com/lengzhao/vm/cap/runner"
-	abigen "github.com/lengzhao/vm/plugins/abi"
 	appimpl "github.com/lengzhao/vm/plugins/app"
-	"github.com/lengzhao/vm/plugins/artifact/artifacttest"
 	"github.com/lengzhao/vm/plugins/builder"
-	"github.com/lengzhao/vm/plugins/callcontext"
 	compilerimpl "github.com/lengzhao/vm/plugins/compiler"
 	"github.com/lengzhao/vm/plugins/deployment"
+	"github.com/lengzhao/vm/plugins/estimator"
 	"github.com/lengzhao/vm/plugins/execution"
 	"github.com/lengzhao/vm/plugins/executor"
 	frontend "github.com/lengzhao/vm/plugins/frontend/golang"
 	"github.com/lengzhao/vm/plugins/gas"
 	"github.com/lengzhao/vm/plugins/policy"
-	"github.com/lengzhao/vm/plugins/query"
 	"github.com/lengzhao/vm/plugins/runner/process"
-	"github.com/lengzhao/vm/plugins/security"
 	"github.com/lengzhao/vm/plugins/state"
 	"github.com/lengzhao/vm/plugins/storage"
 )
@@ -45,7 +45,6 @@ type DeploymentRecord = capdeployment.DeploymentRecord
 type ExecuteResult = capexecution.ExecuteResult
 type EstimateOptions = capexecution.EstimateOptions
 type GasEstimate = capexecution.GasEstimate
-type ABIGenerator = capcompiler.ABIGenerator
 type GasMetering = capgas.GasMetering
 type GasLimitExceededError = capgas.GasLimitExceededError
 type FunctionGasProfile = capgas.FunctionGasProfile
@@ -95,17 +94,24 @@ type VMConfig = assembly.Options
 
 var Uint64Ptr = caphost.Uint64Ptr
 var AddressPtr = caphost.AddressPtr
-var NewSecurityReviewer = security.NewReviewer
-var NewABIGenerator = abigen.NewGenerator
+
+func strictSource() *gopolicy.Source {
+	p, err := gopolicy.NewSource(gopolicy.Options{EnableSecurity: true})
+	if err != nil {
+		panic(err)
+	}
+	return p
+}
+
 var NewGasMetering = gas.NewMeter
 var NewProcessRunner = process.New
 
 func ReviewDeterministic(source string) error {
-	p, err := policy.NewSource(policy.Options{Deterministic: true}, security.NewReviewer())
+	p, err := gopolicy.NewSource(gopolicy.Options{Deterministic: true})
 	if err != nil {
 		return err
 	}
-	return p.Review(source)
+	return p.Review(gosource.NewSource(source))
 }
 
 var BuildGasProfile = gas.BuildGasProfile
@@ -114,7 +120,7 @@ var WithGasLimit = callcontext.WithGasLimit
 var WithCallContext = callcontext.WithCallContext
 var CallContextFrom = callcontext.CallContextFrom
 
-const DeterministicPolicyVersion = policy.DeterministicPolicyVersion
+const DeterministicPolicyVersion = cappolicy.DeterministicID
 
 func testCompiler(dir string, secure bool) capcompiler.ContractCompiler {
 	return compilerWithOptions(dir, secure, 30*time.Second)
@@ -123,15 +129,15 @@ func compilerWithTimeout(dir string, timeout time.Duration) capcompiler.Contract
 	return compilerWithOptions(dir, true, timeout)
 }
 func compilerWithOptions(dir string, secure bool, timeout time.Duration) capcompiler.ContractCompiler {
-	p, err := policy.NewSource(policy.Options{EnableSecurity: secure}, security.NewReviewer())
+	p, err := gopolicy.NewSource(gopolicy.Options{EnableSecurity: secure})
 	if err != nil {
 		panic(err)
 	}
-	f, err := frontend.New(frontend.Config{}, frontend.Deps{Policy: p, ABI: abigen.NewGenerator(), Injector: &gas.Injector{}, Profiler: &gas.Profiler{}})
+	f, err := frontend.New(frontend.Config{}, frontend.Deps{Policy: p, Profiler: &gas.Profiler{}})
 	if err != nil {
 		panic(err)
 	}
-	c, err := compilerimpl.NewCompiler(compilerimpl.Options{OutputDir: dir, BuildTimeout: timeout}, compilerimpl.Dependencies{Frontend: f, Builder: builder.NewBackend(builder.Options{})})
+	c, err := compilerimpl.NewCompiler(compilerimpl.Options{OutputDir: dir, BuildTimeout: timeout}, compilerimpl.Deps{Frontend: f, Builder: builder.NewBackend(builder.Options{})})
 	if err != nil {
 		panic(err)
 	}
@@ -151,17 +157,16 @@ func testEngineWithRunner(t testing.TB, c assembly.Options, r caprunner.Runner) 
 	if c.ExecutionTimeout <= 0 {
 		c.ExecutionTimeout = 30 * time.Second
 	}
-	p, err := policy.NewSource(policy.Options{EnableSecurity: c.EnableSecurityChecks, Deterministic: c.RequireDeterminism}, security.NewReviewer())
+	p, err := gopolicy.NewSource(gopolicy.Options{EnableSecurity: c.EnableSecurityChecks, Deterministic: c.RequireDeterminism})
 	if err != nil {
 		t.Fatal(err)
 	}
-	abi := abigen.NewGenerator()
 	profiler := &gas.Profiler{}
-	f, err := frontend.New(frontend.Config{RequireDeterminism: c.RequireDeterminism}, frontend.Deps{Policy: p, ABI: abi, Injector: &gas.Injector{}, Profiler: profiler})
+	f, err := frontend.New(frontend.Config{RequireDeterminism: c.RequireDeterminism}, frontend.Deps{Policy: p, Profiler: profiler})
 	if err != nil {
 		t.Fatal(err)
 	}
-	compiler, err := compilerimpl.NewCompiler(compilerimpl.Options{OutputDir: c.ContractStorageDir, RequireDeterminism: c.RequireDeterminism}, compilerimpl.Dependencies{Frontend: f, Builder: builder.NewBackend(builder.Options{})})
+	compiler, err := compilerimpl.NewCompiler(compilerimpl.Options{OutputDir: c.ContractStorageDir, RequireDeterminism: c.RequireDeterminism}, compilerimpl.Deps{Frontend: f, Builder: builder.NewBackend(builder.Options{})})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -169,7 +174,7 @@ func testEngineWithRunner(t testing.TB, c assembly.Options, r caprunner.Runner) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	validator, err := policy.NewArtifactValidator(policy.ArtifactOptions{}, p)
+	validator, err := policy.NewArtifactValidator(policy.ArtifactOptions{AcceptedPolicies: []string{p.ID()}, RequiredGuarantees: p.Guarantees()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -185,11 +190,11 @@ func testEngineWithRunner(t testing.TB, c assembly.Options, r caprunner.Runner) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	query, err := query.New(struct{}{}, query.Deps{Policy: p, ABI: abi, Contracts: kernel, Validator: validator, Estimator: profiler, Simulator: executor})
+	query, err := estimator.New(struct{}{}, estimator.Deps{Contracts: kernel, Estimator: profiler, Simulator: executor})
 	if err != nil {
 		t.Fatal(err)
 	}
-	app, err := appimpl.NewApp(struct{}{}, appimpl.AppDeps{Compiler: compiler, Deployer: deployer, Contracts: kernel, Executor: executor, Kernel: kernel, ABI: query, Estimation: query, Simulation: executor})
+	app, err := appimpl.NewApp(struct{}{}, appimpl.AppDeps{Compiler: compiler, Deployer: deployer, Contracts: kernel, Executor: executor, ABI: f, Estimation: query})
 	if err != nil {
 		t.Fatal(err)
 	}

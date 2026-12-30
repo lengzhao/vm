@@ -3,7 +3,7 @@ package artifact
 import (
 	"time"
 
-	"github.com/lengzhao/vm/abi"
+	"github.com/lengzhao/vm/cap/abi"
 	capgas "github.com/lengzhao/vm/cap/gas"
 )
 

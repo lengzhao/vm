@@ -2,7 +2,6 @@ package gas
 
 import (
 	"fmt"
-	capprotocol "github.com/lengzhao/vm/cap/protocol"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -10,6 +9,7 @@ import (
 	"strings"
 
 	capgas "github.com/lengzhao/vm/cap/gas"
+	capprotocol "github.com/lengzhao/vm/cap/protocol"
 )
 
 // 已知 API 名称 → 单次调用 Gas（与 contractapi 常量一致）。
@@ -31,12 +31,13 @@ var gasAPITable = map[string]uint64{
 
 // BuildGasProfile 在注入前对原始合约源码做 AST 扫描，生成 capgas.GasProfile。
 func BuildGasProfile(source string) (*capgas.GasProfile, error) {
-	fset := token.NewFileSet()
-	file, err := parser.ParseFile(fset, "", source, parser.AllErrors)
+	file, err := parser.ParseFile(token.NewFileSet(), "", source, parser.AllErrors)
 	if err != nil {
-		return nil, fmt.Errorf("parse source: %w", err)
+		return nil, err
 	}
-
+	return (&Profiler{}).BuildProfile(file)
+}
+func (*Profiler) BuildProfile(file *ast.File) (*capgas.GasProfile, error) {
 	pkgFuncs := packageFuncNames(file)
 	apiPkg := contractapiImportName(file)
 

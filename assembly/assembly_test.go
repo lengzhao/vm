@@ -2,10 +2,12 @@ package assembly_test
 
 import (
 	"context"
-	binary "github.com/lengzhao/binary"
 	"os"
 	"strings"
 	"testing"
+
+	binary "github.com/lengzhao/binary"
+	"github.com/lengzhao/vm"
 
 	"github.com/lengzhao/pluginkit"
 
@@ -29,7 +31,7 @@ func init() {
 }
 
 func TestDefaultPipeline(t *testing.T) {
-	rt, err := assembly.Build(context.Background(), assembly.DefaultConfig(assembly.Options{ContractStorageDir: t.TempDir(), EnableSecurityChecks: true, EnableGasMetering: true, MaxGasLimit: 10000}))
+	rt, err := vm.Open(context.Background(), assembly.DefaultConfig(assembly.Options{ContractStorageDir: t.TempDir(), EnableSecurityChecks: true, EnableGasMetering: true, MaxGasLimit: 10000}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -55,7 +57,7 @@ func TestDefaultPipeline(t *testing.T) {
 func TestReplaceRunner(t *testing.T) {
 	cfg := assembly.DefaultConfig(assembly.Options{ContractStorageDir: t.TempDir()})
 	cfg.Plugins["runner"] = map[string]any{"use": "test/answer"}
-	rt, err := assembly.Build(context.Background(), cfg)
+	rt, err := vm.Open(context.Background(), cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -85,11 +87,11 @@ func TestInvalidGraphs(t *testing.T) {
 			case "cycle":
 				cfg.Plugins["runner"] = map[string]any{"use": "test/cycle", "deps": map[string]any{"runner": "runner"}}
 			case "type":
-				cfg.Plugins["runner"] = map[string]any{"use": "abi/go"}
+				cfg.Plugins["runner"] = map[string]any{"use": "gas/meters"}
 			case "unknown":
 				cfg.Plugins["runner"] = map[string]any{"use": "missing/plugin"}
 			}
-			if rt, err := assembly.Build(context.Background(), cfg); err == nil {
+			if rt, err := vm.Open(context.Background(), cfg); err == nil {
 				rt.Stop(context.Background())
 				t.Fatal("invalid graph accepted")
 			}
@@ -99,7 +101,7 @@ func TestInvalidGraphs(t *testing.T) {
 
 func TestLoadRejectsMalformedConfig(t *testing.T) {
 	for _, s := range []string{"root: engine\nplugins: {}\nextra: true", "root: x\nplugins: {}\n---\nroot: y", "root: x", strings.Repeat(" ", assembly.MaxConfigBytes+1)} {
-		if _, err := assembly.Load(context.Background(), strings.NewReader(s)); err == nil {
+		if _, err := vm.Load(context.Background(), strings.NewReader(s)); err == nil {
 			t.Fatal("invalid YAML accepted")
 		}
 	}
@@ -107,7 +109,7 @@ func TestLoadRejectsMalformedConfig(t *testing.T) {
 func TestCanceledBuild(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, err := assembly.Build(ctx, assembly.DefaultConfig(assembly.Options{ContractStorageDir: t.TempDir()})); err == nil {
+	if _, err := vm.Open(ctx, assembly.DefaultConfig(assembly.Options{ContractStorageDir: t.TempDir()})); err == nil {
 		t.Fatal("canceled build accepted")
 	}
 }
@@ -118,7 +120,7 @@ func TestDefaultPresetLoads(t *testing.T) {
 		t.Fatal(err)
 	}
 	yaml := strings.ReplaceAll(string(data), "./contracts", t.TempDir())
-	rt, err := assembly.Load(context.Background(), strings.NewReader(yaml))
+	rt, err := vm.Load(context.Background(), strings.NewReader(yaml))
 	if err != nil {
 		t.Fatal(err)
 	}

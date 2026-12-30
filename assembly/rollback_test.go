@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/lengzhao/vm"
+
 	"github.com/lengzhao/pluginkit"
 
 	"github.com/lengzhao/vm/assembly"
@@ -26,7 +28,7 @@ type rollbackConfig struct {
 }
 type rollbackNode struct{ config rollbackConfig }
 
-func (n *rollbackNode) Start(context.Context) error {
+func (n *rollbackNode) Prepare(context.Context) error {
 	rollbackEvents = append(rollbackEvents, "start:"+n.config.Name)
 	if n.config.Cancel {
 		rollbackCancel()
@@ -36,14 +38,14 @@ func (n *rollbackNode) Start(context.Context) error {
 	}
 	return nil
 }
-func (n *rollbackNode) Stop(context.Context) error {
+func (n *rollbackNode) Close(context.Context) error {
 	rollbackEvents = append(rollbackEvents, "stop:"+n.config.Name)
 	return nil
 }
 
 type rollbackLazy struct{}
 
-func (*rollbackLazy) Stop(context.Context) error {
+func (*rollbackLazy) Close(context.Context) error {
 	rollbackEvents = append(rollbackEvents, "stop:lazy")
 	return nil
 }
@@ -86,7 +88,7 @@ func TestRollbackStopsOnlyAttemptedStarters(t *testing.T) {
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			rollbackCancel = cancel
-			rt, err := assembly.Build(ctx, rollbackGraph(!canceled, canceled))
+			rt, err := vm.Open(ctx, rollbackGraph(!canceled, canceled))
 			wantErr := rollbackFailure
 			if canceled {
 				wantErr = context.Canceled
@@ -105,7 +107,7 @@ func TestSuccessfulRuntimeStopsLazyPlugins(t *testing.T) {
 	rollbackMu.Lock()
 	defer rollbackMu.Unlock()
 	rollbackEvents = nil
-	rt, err := assembly.Build(context.Background(), rollbackGraph(false, false))
+	rt, err := vm.Open(context.Background(), rollbackGraph(false, false))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -140,8 +142,8 @@ type retryShutdownNode struct {
 	block bool
 }
 
-func (n *retryShutdownNode) Start(context.Context) error { return nil }
-func (n *retryShutdownNode) Stop(ctx context.Context) error {
+func (n *retryShutdownNode) Prepare(context.Context) error { return nil }
+func (n *retryShutdownNode) Close(ctx context.Context) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -186,7 +188,7 @@ func TestShutdownDeadlineCanRetryPendingPlugins(t *testing.T) {
 		"last":     map[string]any{"use": "test/retry-last", "deps": map[string]any{"previous": "blocking"}},
 		"root":     map[string]any{"use": "test/retry-root", "deps": map[string]any{"last": "last"}},
 	}}
-	rt, err := assembly.Build(context.Background(), cfg)
+	rt, err := vm.Open(context.Background(), cfg)
 	if err != nil {
 		t.Fatal(err)
 	}

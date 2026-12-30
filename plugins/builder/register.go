@@ -6,7 +6,7 @@ import (
 	"github.com/lengzhao/pluginkit"
 
 	capbuilder "github.com/lengzhao/vm/cap/builder"
-	sandbox "github.com/lengzhao/vm/plugins/sandbox/docker"
+	sandbox "github.com/lengzhao/vm/sandbox/docker"
 )
 
 type Config struct {

@@ -4,7 +4,7 @@ import (
 	"context"
 	"io"
 
-	"github.com/lengzhao/vm/abi"
+	"github.com/lengzhao/vm/cap/abi"
 	"github.com/lengzhao/vm/cap/gas"
 )
 

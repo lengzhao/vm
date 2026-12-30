@@ -25,7 +25,7 @@ type probe struct {
 
 func (p *probe) Get(ctx context.Context, a string) (*contract.Contract, error) {
 	c, e := p.capabilities.Get(ctx, a)
-	*c.Artifact.ABI.Functions[0].View = !(a == "a" && p.mode == "writeView" || a == "b" && p.mode == "writeTarget")
+	c.Artifact.ABI.Functions[0].View = !(a == "a" && p.mode == "writeView" || a == "b" && p.mode == "writeTarget")
 	return c, e
 }
 func (p *probe) Run(ctx context.Context, _ *artifact.Artifact, _ runner.CallRequest) (*runner.CallResult, error) {

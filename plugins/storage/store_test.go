@@ -3,11 +3,11 @@ package storage
 import (
 	"context"
 	"errors"
+	"github.com/lengzhao/vm/artifact/artifacttest"
 	"github.com/lengzhao/vm/cap/artifact"
 	"github.com/lengzhao/vm/cap/contract"
 	"github.com/lengzhao/vm/cap/deployment"
 	"github.com/lengzhao/vm/cap/protocol"
-	"github.com/lengzhao/vm/plugins/artifact/artifacttest"
 	"os"
 	"path/filepath"
 	"sync"

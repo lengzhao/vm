@@ -6,10 +6,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	binary "github.com/lengzhao/binary"
 	"os"
 	"reflect"
 	"time"
+
+	binary "github.com/lengzhao/binary"
+	capapp "github.com/lengzhao/vm/cap/app"
 
 	yaml "gopkg.in/yaml.v3"
 
@@ -50,22 +52,29 @@ func main() {
 		os.Exit(1)
 	}
 }
-func stop(rt *assembly.Runtime) error {
+
+type services struct {
+	App          capapp.App                        `json:"vm"`
+	Batch        capbatch.RecoverableBatchExecutor `json:"batch"`
+	Dependencies []any                             `json:"dependencies"`
+}
+
+func stop(rt *assembly.Lifecycle) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	return rt.Stop(ctx)
 }
 func run(ctx context.Context, cfg assembly.Config) (err error) {
-	rt, err := assembly.Build(ctx, cfg)
+	first, rt, err := assembly.BuildServices[services](ctx, cfg)
 	if err != nil {
 		return err
 	}
 	defer func() { err = errors.Join(err, stop(rt)) }()
-	c, err := rt.App().Compile(ctx, source)
+	c, err := first.App.Compile(ctx, source)
 	if err != nil {
 		return err
 	}
-	address, err := rt.App().Deploy(ctx, capdeployment.DeploymentRequest{Artifact: c, Input: capdeployment.DeploymentInput{ChainID: "integration-demo", Sender: "alice", Nonce: 0}})
+	address, err := first.App.Deploy(ctx, capdeployment.DeploymentRequest{Artifact: c, Input: capdeployment.DeploymentInput{ChainID: "integration-demo", Sender: "alice", Nonce: 0}})
 	if err != nil {
 		return err
 	}
@@ -77,10 +86,7 @@ func run(ctx context.Context, cfg assembly.Config) (err error) {
 		{Address: address, Function: "Create", Args: []any{"greeting"}, CallContext: cc},
 		{Address: address, Function: "Read", Args: []any{"greeting"}, CallContext: cc},
 	}}
-	batch, ok := rt.App().(capbatch.RecoverableBatchExecutor)
-	if !ok {
-		return fmt.Errorf("preset must provide RecoverableBatchExecutor")
-	}
+	batch := first.Batch
 	result, err := batch.ExecuteRecoverableBatch(ctx, request)
 	if err != nil {
 		return err
@@ -98,12 +104,12 @@ func run(ctx context.Context, cfg assembly.Config) (err error) {
 	if err = stop(rt); err != nil {
 		return err
 	}
-	reopened, err := assembly.Build(ctx, cfg)
+	second, reopened, err := assembly.BuildServices[services](ctx, cfg)
 	if err != nil {
 		return err
 	}
 	defer func() { err = errors.Join(err, stop(reopened)) }()
-	replay, err := reopened.App().(capbatch.RecoverableBatchExecutor).ExecuteRecoverableBatch(ctx, request)
+	replay, err := second.Batch.ExecuteRecoverableBatch(ctx, request)
 	if err != nil {
 		return err
 	}

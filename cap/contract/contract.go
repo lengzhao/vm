@@ -27,3 +27,8 @@ type ContractStore interface {
 type ContractValidator interface {
 	ValidateContract(context.Context, *Contract) error
 }
+
+// ContractResolver returns a binding after checking address, deployment and artifact acceptance.
+type ContractResolver interface {
+	Resolve(context.Context, string) (*Contract, error)
+}

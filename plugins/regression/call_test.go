@@ -5,11 +5,12 @@ import (
 	capdeployment "github.com/lengzhao/vm/cap/deployment"
 
 	"context"
-	binary "github.com/lengzhao/binary"
 	"reflect"
 	"strings"
 	"testing"
 	"time"
+
+	binary "github.com/lengzhao/binary"
 
 	capcall "github.com/lengzhao/vm/cap/call"
 	capexecution "github.com/lengzhao/vm/cap/execution"

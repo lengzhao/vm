@@ -35,13 +35,16 @@ func TestPluginArchitecture(t *testing.T) {
 		}
 		for _, s := range f.Imports {
 			imp, _ := strconv.Unquote(s.Path.Value)
+			if strings.HasPrefix(rel, "plugins/") && !strings.HasPrefix(rel, "plugins/all/") && strings.Contains(imp, "/vm/plugins/") {
+				t.Errorf("plugin imports implementation: %s -> %s", rel, imp)
+			}
 			if strings.HasPrefix(rel, "cap/") && (strings.Contains(imp, "/vm/plugins/") || strings.Contains(imp, "/vm/assembly") || imp == "github.com/lengzhao/pluginkit") {
 				t.Errorf("contract depends on implementation: %s -> %s", rel, imp)
 			}
 			if strings.HasPrefix(rel, "plugins/execution/") && (strings.HasSuffix(imp, "/plugins/state") || strings.HasSuffix(imp, "/plugins/compiler") || strings.HasSuffix(imp, "/cap/compiler") || strings.HasSuffix(imp, "/cap/app")) {
 				t.Errorf("execution depends on build/backend implementation: %s -> %s", rel, imp)
 			}
-			if strings.HasPrefix(rel, "plugins/artifact/") && imp == "github.com/lengzhao/vm/plugins/deployment" {
+			if strings.HasPrefix(rel, "artifact/") && imp == "github.com/lengzhao/vm/plugins/deployment" {
 				t.Errorf("artifact depends on deployment implementation: %s", rel)
 			}
 			if strings.HasPrefix(rel, "plugins/") && imp == "github.com/lengzhao/vm/core" {

@@ -25,7 +25,7 @@ func (f executorFunc) ExecuteTransaction(c context.Context, r capexecution.Execu
 }
 func makeBatch(t *testing.T, workers int, s capstate.SnapshotStore, e capexecution.TransactionExecutor) *Ordered {
 	t.Helper()
-	b, err := NewOrdered(Options{Workers: workers}, Dependencies{State: s, Executor: e})
+	b, err := NewOrdered(Config{Workers: workers}, Deps{State: s, Executor: e})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -190,19 +190,19 @@ func TestOrderedRollbackFailureStopsAndCleansWindow(t *testing.T) {
 	}
 }
 func TestOrderedRejectsLimitsAndNilDependencies(t *testing.T) {
-	for _, o := range []Options{{Workers: -1}, {Workers: 65}, {MaxBatch: -1}, {MaxBatch: 65537}} {
-		if _, err := NewOrdered(o, Dependencies{}); err == nil {
+	for _, o := range []Config{{Workers: -1}, {Workers: 65}, {MaxBatch: -1}, {MaxBatch: 65537}} {
+		if _, err := NewOrdered(o, Deps{}); err == nil {
 			t.Fatal(o)
 		}
 	}
-	if _, err := NewOrdered(Options{}, Dependencies{}); err == nil {
+	if _, err := NewOrdered(Config{}, Deps{}); err == nil {
 		t.Fatal("nil deps")
 	}
 	e := executorFunc(func(context.Context, capexecution.ExecutionRequest, capstate.ReadWriter) (*capexecution.ExecuteResult, error) {
 		t.Fatal("executed oversized batch")
 		return nil, nil
 	})
-	b, err := NewOrdered(Options{MaxBatch: 1}, Dependencies{State: state.NewMVCCStore(), Executor: e})
+	b, err := NewOrdered(Config{MaxBatch: 1}, Deps{State: state.NewMVCCStore(), Executor: e})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -3,7 +3,7 @@ package execution
 import (
 	"context"
 
-	"github.com/lengzhao/vm/abi"
+	"github.com/lengzhao/vm/cap/abi"
 	caphost "github.com/lengzhao/vm/cap/host"
 )
 

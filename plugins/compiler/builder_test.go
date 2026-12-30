@@ -9,11 +9,9 @@ import (
 
 	"github.com/lengzhao/vm/cap/builder"
 	capcompiler "github.com/lengzhao/vm/cap/compiler"
-	"github.com/lengzhao/vm/plugins/abi"
 	builderplugin "github.com/lengzhao/vm/plugins/builder"
 	"github.com/lengzhao/vm/plugins/gas"
-	"github.com/lengzhao/vm/plugins/policy"
-	"github.com/lengzhao/vm/plugins/security"
+	policy "github.com/lengzhao/vm/plugins/gopolicy"
 )
 
 type rejectingBuilder struct{ called bool }
@@ -29,8 +27,8 @@ func (*rejectingBuilder) Build(context.Context, builder.Toolchain, builder.Plan)
 }
 func TestCompilerUsesReplaceableBuilder(t *testing.T) {
 	b := &rejectingBuilder{}
-	p, _ := policy.NewSource(policy.Options{}, security.NewReviewer())
-	c, err := newTestCompiler(t, Options{OutputDir: t.TempDir()}, testDependencies{Policy: p, ABI: abi.NewGenerator(), Injector: &gas.Injector{}, Profiler: &gas.Profiler{}, Builder: b})
+	p, _ := policy.NewSource(policy.Options{})
+	c, err := newTestCompiler(t, Options{OutputDir: t.TempDir()}, testDependencies{Policy: p, Profiler: &gas.Profiler{}, Builder: b})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,8 +73,8 @@ func (b *trackingBuilder) Build(ctx context.Context, tc builder.Toolchain, p bui
 }
 func TestReplacementBuilderIdentityInvalidatesCache(t *testing.T) {
 	b := &trackingBuilder{Builder: builderplugin.NewBackend(builderplugin.Options{}), revision: "a"}
-	p, _ := policy.NewSource(policy.Options{}, security.NewReviewer())
-	c, err := newTestCompiler(t, Options{OutputDir: t.TempDir()}, testDependencies{Policy: p, ABI: abi.NewGenerator(), Injector: &gas.Injector{}, Profiler: &gas.Profiler{}, Builder: b})
+	p, _ := policy.NewSource(policy.Options{})
+	c, err := newTestCompiler(t, Options{OutputDir: t.TempDir()}, testDependencies{Policy: p, Profiler: &gas.Profiler{}, Builder: b})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -129,7 +127,7 @@ func (b *targetBuilder) Build(ctx context.Context, tc builder.Toolchain, p build
 }
 func TestCompilerPinsTargetIndependentlyOfBuilder(t *testing.T) {
 	b := &targetBuilder{Builder: builderplugin.NewBackend(builderplugin.Options{})}
-	c, err := newTestCompiler(t, Options{OutputDir: t.TempDir()}, testDependencies{Policy: testPolicy{}, ABI: testABI{}, Injector: testInjector{}, Profiler: testProfiler{}, Builder: b})
+	c, err := newTestCompiler(t, Options{OutputDir: t.TempDir()}, testDependencies{Policy: testPolicy{}, Profiler: testProfiler{}, Builder: b})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -142,7 +140,7 @@ func TestCompilerPinsTargetIndependentlyOfBuilder(t *testing.T) {
 }
 func TestCompilerRejectsProbeTargetMismatch(t *testing.T) {
 	b := &targetBuilder{Builder: builderplugin.NewBackend(builderplugin.Options{}), mismatch: true}
-	c, err := newTestCompiler(t, Options{OutputDir: t.TempDir()}, testDependencies{Policy: testPolicy{}, ABI: testABI{}, Injector: testInjector{}, Profiler: testProfiler{}, Builder: b})
+	c, err := newTestCompiler(t, Options{OutputDir: t.TempDir()}, testDependencies{Policy: testPolicy{}, Profiler: testProfiler{}, Builder: b})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -163,7 +161,7 @@ func (b *cgoBuilder) Build(context.Context, builder.Toolchain, builder.Plan) (st
 }
 func TestCompilerRejectsCGOBuilderBeforeBuild(t *testing.T) {
 	b := &cgoBuilder{}
-	c, err := newTestCompiler(t, Options{OutputDir: t.TempDir()}, testDependencies{Policy: testPolicy{}, ABI: testABI{}, Injector: testInjector{}, Profiler: testProfiler{}, Builder: b})
+	c, err := newTestCompiler(t, Options{OutputDir: t.TempDir()}, testDependencies{Policy: testPolicy{}, Profiler: testProfiler{}, Builder: b})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -189,11 +187,11 @@ func (b *wrongIntegerBuilder) Build(context.Context, builder.Toolchain, builder.
 }
 func TestCompilerRejectsIntegerModelMismatch(t *testing.T) {
 	b := &wrongIntegerBuilder{Builder: builderplugin.NewBackend(builderplugin.Options{})}
-	p, e := policy.NewSource(policy.Options{Deterministic: true}, security.NewReviewer())
+	p, e := policy.NewSource(policy.Options{Deterministic: true})
 	if e != nil {
 		t.Fatal(e)
 	}
-	c, e := newTestCompiler(t, Options{OutputDir: t.TempDir()}, testDependencies{Policy: p, ABI: abi.NewGenerator(), Injector: &gas.Injector{}, Profiler: &gas.Profiler{}, Builder: b})
+	c, e := newTestCompiler(t, Options{OutputDir: t.TempDir()}, testDependencies{Policy: p, Profiler: &gas.Profiler{}, Builder: b})
 	if e != nil {
 		t.Fatal(e)
 	}

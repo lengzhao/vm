@@ -11,9 +11,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/lengzhao/vm/artifact"
 	capbuilder "github.com/lengzhao/vm/cap/builder"
-	"github.com/lengzhao/vm/plugins/artifact"
-	sandbox "github.com/lengzhao/vm/plugins/sandbox/docker"
+	sandbox "github.com/lengzhao/vm/sandbox/docker"
 )
 
 type Backend struct {

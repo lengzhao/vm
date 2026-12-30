@@ -2,12 +2,14 @@ package assembly_test
 
 import (
 	"context"
-	"github.com/lengzhao/vm/assembly"
-	capdeployment "github.com/lengzhao/vm/cap/deployment"
-	capexecution "github.com/lengzhao/vm/cap/execution"
+	"github.com/lengzhao/vm/cap/policy"
 	"os"
 	"strings"
 	"testing"
+
+	"github.com/lengzhao/vm"
+	capdeployment "github.com/lengzhao/vm/cap/deployment"
+	capexecution "github.com/lengzhao/vm/cap/execution"
 )
 
 func TestTinyGoIntegerModel(t *testing.T) {
@@ -19,7 +21,8 @@ func TestTinyGoIntegerModel(t *testing.T) {
 func Value() int64 { var n int = 2147483647; n++; return int64(n) }`
 	cfg := wasiConfig(t)
 	cfg.Plugins["policy"].(map[string]any)["config"] = map[string]any{"deterministic": true, "intBits": 64}
-	rt, e := assembly.Build(ctx, cfg)
+	cfg.Plugins["validator"].(map[string]any)["config"].(map[string]any)["acceptedPolicies"] = []string{policy.SourceID(true, 64)}
+	rt, e := vm.Open(ctx, cfg)
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -28,7 +31,8 @@ func Value() int64 { var n int = 2147483647; n++; return int64(n) }`
 		t.Fatalf("64-bit policy accepted wasm32: %v", e)
 	}
 	cfg.Plugins["policy"].(map[string]any)["config"] = map[string]any{"deterministic": true, "intBits": 32}
-	rt32, e := assembly.Build(ctx, cfg)
+	cfg.Plugins["validator"].(map[string]any)["config"].(map[string]any)["acceptedPolicies"] = []string{policy.SourceID(true, 32)}
+	rt32, e := vm.Open(ctx, cfg)
 	if e != nil {
 		t.Fatal(e)
 	}

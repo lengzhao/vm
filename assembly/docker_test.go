@@ -9,9 +9,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/lengzhao/vm/abi"
-	"github.com/lengzhao/vm/assembly"
+	"github.com/lengzhao/vm"
 
+	"github.com/lengzhao/vm/assembly"
+	"github.com/lengzhao/vm/cap/abi"
+
+	"github.com/lengzhao/vm/artifact"
+	"github.com/lengzhao/vm/artifact/artifacttest"
 	capartifact "github.com/lengzhao/vm/cap/artifact"
 	capdeployment "github.com/lengzhao/vm/cap/deployment"
 	capexecution "github.com/lengzhao/vm/cap/execution"
@@ -19,14 +23,12 @@ import (
 	capprotocol "github.com/lengzhao/vm/cap/protocol"
 	capstate "github.com/lengzhao/vm/cap/state"
 	_ "github.com/lengzhao/vm/plugins/all"
-	"github.com/lengzhao/vm/plugins/artifact"
-	"github.com/lengzhao/vm/plugins/artifact/artifacttest"
 )
 
 func TestDockerGraphRejectsMutableImages(t *testing.T) {
 	cfg := assembly.DefaultConfig(assembly.Options{})
 	cfg.Plugins["runner"] = map[string]any{"use": "runner/docker", "config": map[string]any{"sandbox": map[string]any{"image": "golang:latest"}}}
-	if _, err := assembly.Build(context.Background(), cfg); err == nil {
+	if _, err := vm.Open(context.Background(), cfg); err == nil {
 		t.Fatal("mutable sandbox image accepted")
 	}
 }
@@ -44,9 +46,9 @@ func TestDockerSandboxEndToEnd(t *testing.T) {
 	cfg.Plugins["compiler"].(map[string]any)["config"] = map[string]any{"outputDir": t.TempDir(), "buildTimeout": "2m", "targetOS": "linux"}
 	cfg.Plugins["builder"] = map[string]any{"use": "builder/docker", "config": map[string]any{"goVersion": version, "sandbox": map[string]any{"image": image}}}
 	cfg.Plugins["runner"] = map[string]any{"use": "runner/docker", "config": map[string]any{"timeout": "20s", "sandbox": map[string]any{"image": image}}}
-	cfg.Plugins["validator"].(map[string]any)["config"] = map[string]any{"targetOS": "linux"}
+	cfg.Plugins["validator"].(map[string]any)["config"].(map[string]any)["targetOS"] = "linux"
 	ctx := context.Background()
-	rt, err := assembly.Build(ctx, cfg)
+	rt, err := vm.Open(ctx, cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -193,13 +195,13 @@ esac
 	}
 	cfg := assembly.DefaultConfig(assembly.Options{EnableGasMetering: true, MaxGasLimit: 1000, ContractStorageDir: t.TempDir()})
 	cfg.Plugins["runner"] = map[string]any{"use": "runner/docker", "config": map[string]any{"sandbox": map[string]any{"binary": cli, "image": "sha256:" + strings.Repeat("a", 64)}}}
-	cfg.Plugins["validator"].(map[string]any)["config"] = map[string]any{"targetOS": "linux"}
-	rt, err := assembly.Build(ctx, cfg)
+	cfg.Plugins["validator"].(map[string]any)["config"].(map[string]any)["targetOS"] = "linux"
+	rt, err := vm.Open(ctx, cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer rt.Stop(ctx)
-	c := artifacttest.Seal(t, &capartifact.Artifact{ProtocolVersion: capprotocol.ProtocolVersion, ABI: &abi.ABI{Version: abi.SchemaVersion, Functions: []abi.Function{{View: new(bool), Name: "Set", Outputs: []abi.Parameter{{Type: "int64"}}}}}})
+	c := artifacttest.Seal(t, &capartifact.Artifact{ProtocolVersion: capprotocol.ProtocolVersion, ABI: &abi.ABI{Version: abi.SchemaVersion, Functions: []abi.Function{{Name: "Set", Outputs: []abi.Parameter{{Type: "int64"}}}}}})
 	build := c.Manifest.Build
 	build.Toolchain.GOOS = "linux"
 	if err := artifact.Seal(ctx, c, build); err != nil {
@@ -243,7 +245,7 @@ func TestDockerPresetBuildsWithoutStartingResources(t *testing.T) {
 	}
 	config := strings.ReplaceAll(string(data), "IMAGE_ID", "sha256:"+strings.Repeat("a", 64))
 	config = strings.ReplaceAll(config, "GO_VERSION", "go1.26.9")
-	rt, err := assembly.Load(context.Background(), strings.NewReader(config))
+	rt, err := vm.Load(context.Background(), strings.NewReader(config))
 	if err != nil {
 		t.Fatal(err)
 	}

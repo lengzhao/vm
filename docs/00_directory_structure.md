@@ -2,12 +2,16 @@
 
 ```text
 cap/            按领域划分的公共数据和窄能力
-plugins/        实现、配置、注册、测试及明确共享工具
-assembly/       配置图、Options、Runtime 与生命周期
+plugins/        可装配的实现、配置、注册和测试
+assembly/       配置图、Options、Lifecycle 与生命周期
 vm.go           显式配置的 Open 入口
 contractapi/    合约侧 SDK
-plugins/contractruntime/ 编译器拥有的运行时、控制器及 SDK 源模板
-abi/            ABI 数据格式与解析
+contractruntime/ 编译器拥有的运行时、控制器及 SDK 源模板
+cap/abi/        ABI v3 数据契约
+gosource/       Go 源码分析、类型与副作用检查
+artifact/       产物摘要、清单、校验及读取
+callcontext/    调用上下文与 Gas 限制传递
+hostprotocol/   宿主与合约之间的请求和响应处理
 presets/        显式装配图
 examples/       使用示例
   contracts/    六类合约场景的统一命令入口

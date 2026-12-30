@@ -10,11 +10,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/lengzhao/vm/artifact"
+	"github.com/lengzhao/vm/artifact/artifacttest"
 	capartifact "github.com/lengzhao/vm/cap/artifact"
 	capprotocol "github.com/lengzhao/vm/cap/protocol"
 	caprunner "github.com/lengzhao/vm/cap/runner"
-	"github.com/lengzhao/vm/plugins/artifact"
-	"github.com/lengzhao/vm/plugins/artifact/artifacttest"
 )
 
 // Alternating contracts must reuse their compiled code, including an evicted
@@ -22,7 +22,7 @@ import (
 func TestCacheReusesAlternatingArtifacts(t *testing.T) {
 	r, _ := New(Options{})
 	ctx := context.Background()
-	t.Cleanup(func() { _ = r.Stop(ctx) })
+	t.Cleanup(func() { _ = r.Close(ctx) })
 	first, release, err := r.acquireCache(ctx, "first")
 	if err != nil {
 		t.Fatal(err)
@@ -50,7 +50,7 @@ func TestCacheReusesAlternatingArtifacts(t *testing.T) {
 func TestCacheReusesEvictedActiveArtifact(t *testing.T) {
 	r, _ := New(Options{})
 	ctx := context.Background()
-	t.Cleanup(func() { _ = r.Stop(ctx) })
+	t.Cleanup(func() { _ = r.Close(ctx) })
 	first, release, err := r.acquireCache(ctx, "first")
 	if err != nil {
 		t.Fatal(err)
@@ -78,7 +78,7 @@ func TestCacheReusesEvictedActiveArtifact(t *testing.T) {
 func TestCacheEvictionBoundsIdleCodeAndKeepsRecentlyUsed(t *testing.T) {
 	r, _ := New(Options{})
 	ctx := context.Background()
-	t.Cleanup(func() { _ = r.Stop(ctx) })
+	t.Cleanup(func() { _ = r.Close(ctx) })
 	acquireAndRelease := func(digest string) *compiledCode {
 		t.Helper()
 		code, release, err := r.acquireCache(ctx, digest)
@@ -128,14 +128,14 @@ func TestRunnerOwnsCacheLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	stopper, ok := any(r).(interface{ Stop(context.Context) error })
+	stopper, ok := any(r).(interface{ Close(context.Context) error })
 	if !ok {
-		t.Fatal("runner must close its retained compiled code through Stop(ctx)")
+		t.Fatal("runner must close its retained compiled code through Close(ctx)")
 	}
-	if err := stopper.Stop(context.Background()); err != nil {
+	if err := stopper.Close(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if err := stopper.Stop(context.Background()); err != nil {
+	if err := stopper.Close(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -171,7 +171,7 @@ func TestCacheRetirementAndRetryableStop(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Millisecond)
 	defer cancel()
-	if err := r.Stop(ctx); !errors.Is(err, context.DeadlineExceeded) {
+	if err := r.Close(ctx); !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatal(err)
 	}
 	if _, _, err := r.acquireCache(context.Background(), "third"); err == nil {
@@ -183,7 +183,7 @@ func TestCacheRetirementAndRetryableStop(t *testing.T) {
 	if err := release(); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.Stop(context.Background()); err != nil {
+	if err := r.Close(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err := r.acquireCache(context.Background(), "first"); err == nil {
@@ -205,7 +205,7 @@ func TestConcurrentGuestsAndStop(t *testing.T) {
 		t.Fatal(err)
 	}
 	r, _ := New(Options{Timeout: 5 * time.Second})
-	t.Cleanup(func() { _ = r.Stop(context.Background()) })
+	t.Cleanup(func() { _ = r.Close(context.Background()) })
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	done := make(chan error, 2)
@@ -231,7 +231,7 @@ func TestConcurrentGuestsAndStop(t *testing.T) {
 	}
 	stopping, stopStopping := context.WithTimeout(context.Background(), 10*time.Millisecond)
 	defer stopStopping()
-	if err := r.Stop(stopping); !errors.Is(err, context.DeadlineExceeded) {
+	if err := r.Close(stopping); !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("active guests were not retained: %v", err)
 	}
 	cancel()
@@ -246,7 +246,7 @@ func TestConcurrentGuestsAndStop(t *testing.T) {
 			t.Fatal("guest failed to cancel")
 		}
 	}
-	if err := r.Stop(context.Background()); err != nil {
+	if err := r.Close(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	if len(r.code.entries) != 0 {

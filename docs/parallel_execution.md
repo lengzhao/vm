@@ -20,7 +20,7 @@
 - `capexecution.TransactionExecutor.ExecuteTransaction(ctx, request, tx)` 运行完整调用树及 Gas 验证，不提交或回滚调用方事务。失败返回的 Data / Events 清空；调用方必须回滚失败写入。该能力仅供可信调度器使用，合约不可见。
 - `capbatch.BatchExecutor.ExecuteBatch(ctx, requests)` 返回按输入顺序的 `[]BatchItemResult` 及整体错误。`BatchItemResult.Err` 为该项最终业务失败。
 
-`executor/default` 提供 TransactionExecutor；`app/default` 组合门面并转发事务执行能力。`app/batched` 只组合 App 和 BatchExecutor；batch 本身仅依赖 SnapshotStore 与 TransactionExecutor。自定义插件只需实现消费者所需接口。
+execution/default 提供 TransactionExecutor。batch/ordered 只依赖 SnapshotStore 与 TransactionExecutor。
 
 ## 执行与提交
 
@@ -49,7 +49,7 @@
 完整配置见 [`presets/parallel.yaml`](../presets/parallel.yaml)，使用严格模式的本机 Process Runner。需要 OS 隔离时按插件指南组合 Docker 编译与执行；WASI 使用其目标校验配置，均不改变 batch 插件。
 
 ```yaml
-root: app
+roots: [vm, batch]
 plugins:
   state:
     use: state/mvcc
@@ -57,25 +57,26 @@ plugins:
   batch:
     use: batch/ordered
     config: {workers: 4, maxBatch: 1024}
-    deps: {state: state, executor: vm}
-  app:
-    use: app/batched
-    deps: {app: vm, batch: batch}
+    deps: {state: state, executor: kernel}
 ```
 
 `workers` 默认 4，显式范围 1–64；`maxBatch` 默认 1024，范围 1–65536。0 表示默认，负数或超范围拒绝。构造阶段不创建 goroutine、不打开资源，goroutine 仅在执行窗口存在并在返回前等待结束。成功 Commit 关闭事务，其余事务始终执行 Rollback。
 
 ```go
-rt, err := assembly.Load(ctx, configReader)
+type Services struct {
+    VM capapp.App `json:"vm"`
+    Batch capbatch.BatchExecutor `json:"batch"`
+    Dependencies []any `json:"dependencies"`
+}
+services, lifecycle, err := assembly.LoadInto[Services](ctx, configReader)
 if err != nil { return err }
-defer rt.Stop(context.Background())
-batch, ok := rt.App().(capbatch.BatchExecutor)
-if !ok { return fmt.Errorf("batch capability not configured") }
+defer lifecycle.Stop(context.Background())
+batch := services.Batch
 items, err := batch.ExecuteBatch(ctx, requests)
 // 即使 err 非 nil，items 对应的成功前缀仍已提交。
 ```
 
-也可使用 `assembly.BuildAs[capbatch.BatchExecutor](ctx, cfg)` 构建独立批量能力并由返回的 Runtime 管理生命周期。导入 cap/batch（capbatch）、cap/state（capstate）及 cap/execution（capexecution）。门面的 app 与 batch.executor 必须使用同一应用执行能力，执行器与 batch.state 必须共享状态；PluginKit 不负责证明任意自定义配置的业务一致性。
+导入 cap/app 和 cap/batch，分别命名为 capapp 和 capbatch。Dependencies 接收其余装配节点。单独使用批次时可设置 root 为 batch 并调用 assembly.BuildAs[capbatch.BatchExecutor]。两条执行路径须共享状态和内核。
 
 ## 验证
 

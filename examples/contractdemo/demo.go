@@ -8,10 +8,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	binary "github.com/lengzhao/binary"
-	contractabi "github.com/lengzhao/vm/examples/contractdemo/contracts/abi"
 	"os"
 	"time"
+
+	binary "github.com/lengzhao/binary"
+	contractabi "github.com/lengzhao/vm/examples/contractdemo/contracts/abi"
 
 	"github.com/lengzhao/vm"
 	"github.com/lengzhao/vm/assembly"
@@ -45,7 +46,7 @@ type Report struct {
 
 type session struct {
 	ctx    context.Context
-	rt     vm.Runtime
+	rt     *vm.Runtime
 	report *Report
 }
 

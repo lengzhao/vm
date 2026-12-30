@@ -22,11 +22,11 @@ func openBolt(t *testing.T, path string) *Bolt {
 	if e != nil {
 		t.Fatal(e)
 	}
-	if e = s.Start(context.Background()); e != nil {
+	if e = s.Prepare(context.Background()); e != nil {
 		t.Fatal(e)
 	}
 	t.Cleanup(func() {
-		if e := s.Stop(context.Background()); e != nil {
+		if e := s.Close(context.Background()); e != nil {
 			t.Error(e)
 		}
 	})
@@ -54,23 +54,23 @@ func TestBoltLifecycleHasNoConstructorIO(t *testing.T) {
 	if _, e := s.Begin(ctx); !errors.Is(e, capstate.ErrStateUnavailable) {
 		t.Fatal(e)
 	}
-	if e := s.Start(ctx); e != nil {
+	if e := s.Prepare(ctx); e != nil {
 		t.Fatal(e)
 	}
-	if e := s.Start(ctx); e != nil {
+	if e := s.Prepare(ctx); e != nil {
 		t.Fatal(e)
 	}
 	tx := boltSnap(t, s)
-	if e := s.Stop(ctx); e != nil {
+	if e := s.Close(ctx); e != nil {
 		t.Fatal(e)
 	}
-	if e := s.Stop(ctx); e != nil {
+	if e := s.Close(ctx); e != nil {
 		t.Fatal(e)
 	}
 	if _, _, e := tx.Get(ctx, capstate.StateKey{}); !errors.Is(e, context.Canceled) {
 		t.Fatal("old transaction survived close", e)
 	}
-	if e := s.Start(ctx); !errors.Is(e, capstate.ErrStateUnavailable) {
+	if e := s.Prepare(ctx); !errors.Is(e, capstate.ErrStateUnavailable) {
 		t.Fatal("closed instance restarted", e)
 	}
 }
@@ -88,7 +88,7 @@ func TestBoltReopenBinaryKeysEmptyValuesAndDeletes(t *testing.T) {
 	tx = boltSnap(t, s)
 	tx.Delete(ctx, keys[2])
 	mvccCommit(t, tx)
-	if e := s.Stop(ctx); e != nil {
+	if e := s.Close(ctx); e != nil {
 		t.Fatal(e)
 	}
 	s = openBolt(t, path)
@@ -149,21 +149,21 @@ func TestBoltExclusiveLockAndCanceledStart(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	if e := other.Start(ctx); e == nil {
+	if e := other.Prepare(ctx); e == nil {
 		t.Fatal("second writer accepted")
 	}
 	cancelCtx, cancel := context.WithCancel(ctx)
 	cancel()
-	if e := other.Start(cancelCtx); !errors.Is(e, context.Canceled) {
+	if e := other.Prepare(cancelCtx); !errors.Is(e, context.Canceled) {
 		t.Fatal(e)
 	}
-	if e := s.Stop(ctx); e != nil {
+	if e := s.Close(ctx); e != nil {
 		t.Fatal(e)
 	}
-	if e := other.Start(ctx); e != nil {
+	if e := other.Prepare(ctx); e != nil {
 		t.Fatal(e)
 	}
-	other.Stop(ctx)
+	other.Close(ctx)
 }
 func TestBoltRejectsInvalidOptionsAndCorruptFile(t *testing.T) {
 	for _, o := range []BoltOptions{{}, {Path: "x", LockTimeout: -1}} {
@@ -179,7 +179,7 @@ func TestBoltRejectsInvalidOptionsAndCorruptFile(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	if e := s.Start(context.Background()); e == nil {
+	if e := s.Prepare(context.Background()); e == nil {
 		t.Fatal("corruption accepted")
 	}
 	v, _ := os.ReadFile(path)
@@ -216,7 +216,7 @@ func TestBoltCommitFailureIsUncertainAndQuarantines(t *testing.T) {
 				t.Fatal("faulted transaction usable", e)
 			}
 			tx.Rollback()
-			s.Stop(ctx)
+			s.Close(ctx)
 			fresh := openBolt(t, path)
 			v, ok, e := boltSnap(t, fresh).Get(ctx, key)
 			if e != nil || ok != publish || (publish && string(v) != "value") {
@@ -259,7 +259,7 @@ func TestBoltRejectsUnknownSchemaAndReleasesLock(t *testing.T) {
 	}
 	db.Close()
 	s, _ := NewBoltStore(BoltOptions{Path: path})
-	if e := s.Start(context.Background()); e == nil {
+	if e := s.Prepare(context.Background()); e == nil {
 		t.Fatal("unknown schema accepted")
 	}
 	db, e = bolt.Open(path, 0600, &bolt.Options{Timeout: time.Second})
@@ -280,7 +280,7 @@ func TestBoltAbruptProcessRecovery(t *testing.T) {
 		if e != nil {
 			panic(e)
 		}
-		if e = s.Start(context.Background()); e != nil {
+		if e = s.Prepare(context.Background()); e != nil {
 			panic(e)
 		}
 		tx, e := s.Begin(context.Background())

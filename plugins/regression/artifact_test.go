@@ -14,9 +14,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/lengzhao/vm/artifact"
 	capartifact "github.com/lengzhao/vm/cap/artifact"
 	capcontract "github.com/lengzhao/vm/cap/contract"
-	"github.com/lengzhao/vm/plugins/artifact"
 	"github.com/lengzhao/vm/plugins/deployment"
 	"github.com/lengzhao/vm/plugins/storage"
 )

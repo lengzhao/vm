@@ -2,6 +2,8 @@ package assembly
 
 import (
 	"time"
+
+	"github.com/lengzhao/vm/cap/policy"
 )
 
 func defaults(c Options) Options {
@@ -25,57 +27,73 @@ func node(use string, config, deps map[string]any) any {
 	return n
 }
 
-// PolicyPlugins returns fresh policy nodes for a single graph.
-func PolicyPlugins(c Options) map[string]any {
-	return map[string]any{
-		"security": node("security/go", nil, nil),
-		"policy":   node("policy/go", map[string]any{"enableSecurity": c.EnableSecurityChecks, "deterministic": c.RequireDeterminism}, map[string]any{"reviewer": "security"}),
-	}
-}
-
 // CompilerConfig constructs only the source-to-artifact pipeline.
 func CompilerConfig(c Options) Config {
-	c = defaults(c)
-	p := PolicyPlugins(c)
-	addCompiler(p, c)
-	return Config{Root: "compiler", Plugins: p}
+	return preset(c, "compiler", addCompiler)
 }
 
 // ExecutionConfig constructs a stateful executor without a build toolchain.
 func ExecutionConfig(c Options) Config {
-	c = defaults(c)
-	p := PolicyPlugins(c)
-	addExecution(p, c)
-	return Config{Root: "executor", Plugins: p}
+	return preset(c, "executor", addExecution)
 }
 
 func DefaultConfig(c Options) Config {
+	return preset(c, "vm", addCompiler, addExecution, addApp)
+}
+
+func preset(c Options, root string, parts ...func(map[string]any, Options)) Config {
 	c = defaults(c)
-	p := PolicyPlugins(c)
-	addCompiler(p, c)
-	addExecution(p, c)
+	p := map[string]any{}
+	for _, add := range parts {
+		add(p, c)
+	}
+	return Config{Root: root, Plugins: p}
+}
+
+func addApp(p map[string]any, _ Options) {
 	p["deployer"] = node("deployment/default", nil, map[string]any{"store": "contracts", "validator": "validator"})
-	p["query"] = node("query/default", nil, map[string]any{"policy": "policy", "abi": "abi", "contracts": "kernel", "validator": "validator", "estimator": "profiler", "simulator": "executor"})
-	p["vm"] = node("app/default", nil, map[string]any{"compiler": "compiler", "deployer": "deployer", "contracts": "kernel", "executor": "executor", "kernel": "kernel", "abi": "query", "estimation": "query", "simulation": "executor"})
-	return Config{Root: "vm", Plugins: p}
+	p["estimator"] = node("gas/estimator", nil, map[string]any{"contracts": "kernel", "estimator": "profiler", "simulator": "executor"})
+	p["vm"] = node("app/default", nil, map[string]any{"compiler": "compiler", "deployer": "deployer", "contracts": "kernel", "executor": "executor", "abi": "frontend", "estimation": "estimator"})
 }
 
 func addCompiler(p map[string]any, c Options) {
-	p["abi"] = node("abi/go", nil, nil)
-	p["injector"] = node("gas/injector", nil, nil)
+	p["policy"] = node("policy/go", map[string]any{"enableSecurity": c.EnableSecurityChecks, "deterministic": c.RequireDeterminism, "intBits": c.Target.IntegerBits}, nil)
 	p["profiler"] = node("gas/profiler", nil, nil)
-	p["frontend"] = node("frontend/go", map[string]any{"requireDeterminism": c.RequireDeterminism}, map[string]any{"policy": "policy", "abi": "abi", "injector": "injector", "profiler": "profiler"})
+	p["frontend"] = node("frontend/go", c.requirements(), map[string]any{"policy": "policy", "profiler": "profiler"})
 	p["builder"] = node("builder/local", nil, nil)
-	p["compiler"] = node("compiler/go", map[string]any{"outputDir": c.ContractStorageDir, "requireDeterminism": c.RequireDeterminism}, map[string]any{"frontend": "frontend", "builder": "builder"})
+	config := c.targetConfig()
+	config["outputDir"] = c.ContractStorageDir
+	p["compiler"] = node("compiler/go", config, map[string]any{"frontend": "frontend", "builder": "builder"})
 }
 
 func addExecution(p map[string]any, c Options) {
 	p["state"] = node("state/memory", nil, nil)
-	p["validator"] = node("policy/artifact", map[string]any{"requireDeterminism": c.RequireDeterminism}, map[string]any{"policy": "policy"})
+	accept := c.targetConfig()
+	accept["acceptedPolicies"] = []string{policy.SourceID(c.RequireDeterminism, c.Target.IntegerBits)}
+	p["validator"] = node("policy/artifact", accept, nil)
 	p["binding"] = node("deployment/validator", nil, nil)
 	p["meters"] = node("gas/meters", nil, nil)
 	p["contracts"] = node("storage/filesystem", map[string]any{"directory": c.ContractStorageDir}, nil)
-	p["runner"] = node("runner/process", map[string]any{"timeout": c.ExecutionTimeout.String()}, nil)
-	p["kernel"] = node("execution/default", map[string]any{"maxCallDepth": c.MaxCallDepth, "maxGasLimit": c.MaxGasLimit, "enableGasMetering": c.EnableGasMetering, "executionTimeout": c.ExecutionTimeout.String()}, map[string]any{"contracts": "contracts", "runner": "runner", "meters": "meters", "validator": "validator", "binding": "binding"})
+	p["runner"] = node("runner/process", nil, nil)
+	p["kernel"] = node("execution/default", map[string]any{"maxCallDepth": c.MaxCallDepth, "maxGasLimit": c.MaxGasLimit, "enableGasMetering": c.EnableGasMetering}, map[string]any{"contracts": "contracts", "runner": "runner", "meters": "meters", "validator": "validator", "binding": "binding"})
 	p["executor"] = node("executor/default", map[string]any{"executionTimeout": c.ExecutionTimeout.String()}, map[string]any{"state": "state", "kernel": "kernel"})
+}
+
+// Return independent maps so customizing a node cannot mutate its siblings.
+func (c Options) requirements() map[string]any {
+	return map[string]any{"requireDeterminism": c.RequireDeterminism}
+}
+
+func (c Options) targetConfig() map[string]any {
+	cfg := c.requirements()
+	if c.Target.OS != "" {
+		cfg["targetOS"] = c.Target.OS
+	}
+	if c.Target.Arch != "" {
+		cfg["targetArch"] = c.Target.Arch
+	}
+	if c.Target.IntegerBits != 0 {
+		cfg["intBits"] = c.Target.IntegerBits
+	}
+	return cfg
 }

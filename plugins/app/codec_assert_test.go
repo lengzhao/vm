@@ -1,8 +1,9 @@
 package app
 
 import (
-	binary "github.com/lengzhao/binary"
 	"testing"
+
+	binary "github.com/lengzhao/binary"
 )
 
 func encoded(t testing.TB, v any) string {

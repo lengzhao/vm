@@ -10,41 +10,31 @@ import (
 	"fmt"
 	"unicode/utf8"
 
+	"github.com/lengzhao/vm/artifact"
 	capbatch "github.com/lengzhao/vm/cap/batch"
-	capcontract "github.com/lengzhao/vm/cap/contract"
 	capexecution "github.com/lengzhao/vm/cap/execution"
 	caphost "github.com/lengzhao/vm/cap/host"
 	capprotocol "github.com/lengzhao/vm/cap/protocol"
-	"github.com/lengzhao/vm/plugins/artifact"
 )
 
-type RecoverableOptions struct {
-	Workers, MaxBatch int
-	ExecutionID       string
-}
-type RecoveryDependencies struct {
-	State     capbatch.RecoverableBatchStore
-	Executor  capexecution.TransactionExecutor
-	Contracts capcontract.ContractReader
-}
 type Recoverable struct {
-	options RecoverableOptions
-	deps    RecoveryDependencies
+	options RecoverableConfig
+	deps    RecoverableDeps
 	ordered *Ordered
 }
 
 var _ capbatch.RecoverableBatchExecutor = (*Recoverable)(nil)
 
-func NewRecovery(o RecoverableOptions, d RecoveryDependencies) (*Recoverable, error) {
+func NewRecoverable(o RecoverableConfig, d RecoverableDeps) (*Recoverable, error) {
 	if d.State == nil || d.Executor == nil || d.Contracts == nil || !utf8.ValidString(o.ExecutionID) || len(o.ExecutionID) == 0 || len(o.ExecutionID) > 256 {
 		return nil, fmt.Errorf("recoverable state, executor, contracts and executionID required")
 	}
-	opts, err := normalizeOptions(Options{Workers: o.Workers, MaxBatch: o.MaxBatch})
+	opts, err := normalizeOptions(Config{Workers: o.Workers, MaxBatch: o.MaxBatch})
 	if err != nil {
 		return nil, err
 	}
 	o.Workers, o.MaxBatch = opts.Workers, opts.MaxBatch
-	return &Recoverable{options: o, deps: d, ordered: &Ordered{options: opts, deps: Dependencies{Executor: d.Executor}}}, nil
+	return &Recoverable{options: o, deps: d, ordered: &Ordered{options: opts, deps: Deps{Executor: d.Executor}}}, nil
 }
 
 type frozenCall struct {
@@ -78,7 +68,7 @@ func (b *Recoverable) freeze(ctx context.Context, request capbatch.RecoverableBa
 
 		manifest, ok := manifests[call.Address]
 		if !ok {
-			c, err := b.deps.Contracts.Get(ctx, call.Address)
+			c, err := b.deps.Contracts.Resolve(ctx, call.Address)
 			if err != nil {
 				return nil, empty, err
 			}

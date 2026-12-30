@@ -16,7 +16,7 @@ import (
 	capbatch "github.com/lengzhao/vm/cap/batch"
 	caphost "github.com/lengzhao/vm/cap/host"
 	capstate "github.com/lengzhao/vm/cap/state"
-	"github.com/lengzhao/vm/plugins/statefile"
+	"github.com/lengzhao/vm/statefile"
 )
 
 var boltRoot = []byte(statefile.RootBucket)
@@ -69,7 +69,7 @@ func NewBoltStore(o BoltOptions) (*Bolt, error) {
 	o.Path = path
 	return &Bolt{options: o, active: make(map[*boltTransaction]struct{}), changed: make(chan struct{}), commitDisk: func(tx *bolt.Tx) error { return tx.Commit() }}, nil
 }
-func (s *Bolt) Start(ctx context.Context) error {
+func (s *Bolt) Prepare(ctx context.Context) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -183,7 +183,7 @@ func (s *Bolt) Start(ctx context.Context) error {
 	s.pendingID = pending
 	return nil
 }
-func (s *Bolt) Stop(ctx context.Context) error {
+func (s *Bolt) Close(ctx context.Context) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}

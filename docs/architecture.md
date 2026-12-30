@@ -1,6 +1,6 @@
 # Go 合约 VM 架构
 
-公共契约在 `cap/`，实现、Config/Deps、构造、注册和测试共包位于 `plugins/`，`assembly/` 负责配置图和生命周期，`contractapi/` 是合约侧 SDK。根 `vm.Open(ctx, assembly.Config)` 返回 `vm.Runtime` 接口（`App()` 和 `Stop(ctx)`）；装配诊断可通过 `assembly.Build` 获取具体类型，不隐式导入插件；不存在 core、compat 或 engine 别名层。
+cap 定义公共契约，plugins 实现并注册插件。assembly 管理配置和生命周期，vm.Open 与 vm.Load 返回 *vm.Runtime。宿主显式选择注册包。
 
 ## 构建平面
 
@@ -16,9 +16,9 @@
 
 ## 应用与生命周期
 
-`query/default` 组合 ABI 与估算。`app/default` 组合业务能力；`app/batched`、`app/recoverable` 通过 `app` 和 `batch` 依赖增加批次能力，没有 `engine/*` 注册。默认根 ID 为 `vm`。`Runtime.App()` 是 `cap/app.App`；`assembly.Options` 仅用于生成 DefaultConfig。专用能力根使用 `BuildAs[T]`。
+frontend/go 提供 ABI，gas/estimator 提供估算。app/default 只组合六项业务能力。多根图使用 assembly.BuildServices[T] 或 LoadInto[T]，批次与单次调用共享状态和内核。
 
-构造不获取活动资源；图完成后按依赖序 Start，失败逆序回滚。`Runtime.Stop(ctx)` 逆序停止，取消时保留未完成项供重试。业务操作贯穿调用者 context，每次结果携带 Gas 和事件，无最近结果 getter。
+构造不获取活动资源；图完成后按依赖序 Prepare，失败逆序回滚。`Runtime.Stop(ctx)` 逆序停止，取消时保留未完成项供重试。业务操作贯穿调用者 context，每次结果携带 Gas 和事件，无最近结果 getter。
 
 ## 存储不变量
 

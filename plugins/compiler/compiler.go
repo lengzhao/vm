@@ -1,16 +1,9 @@
 package compiler
 
 import (
-	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"go/ast"
-	"go/format"
-	"go/parser"
-	"go/token"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -18,14 +11,15 @@ import (
 	"strings"
 	"time"
 
-	"github.com/lengzhao/vm/abi"
+	"github.com/lengzhao/vm/artifact"
+	"github.com/lengzhao/vm/cap/abi"
 	capartifact "github.com/lengzhao/vm/cap/artifact"
 	capbuilder "github.com/lengzhao/vm/cap/builder"
 	capcompiler "github.com/lengzhao/vm/cap/compiler"
 	capgas "github.com/lengzhao/vm/cap/gas"
+	cappolicy "github.com/lengzhao/vm/cap/policy"
 	capprotocol "github.com/lengzhao/vm/cap/protocol"
-	"github.com/lengzhao/vm/plugins/artifact"
-	"github.com/lengzhao/vm/plugins/contractruntime"
+	"github.com/lengzhao/vm/contractruntime"
 )
 
 // Compiler 编译器模块实现
@@ -47,13 +41,8 @@ type Options struct {
 	MaxSourceBytes     int
 	RequireDeterminism bool
 }
-type Dependencies struct {
-	Frontend capcompiler.Frontend
-	Builder  capbuilder.Builder
-}
-
 // NewCompiler constructs a compiler exclusively from explicit dependencies.
-func NewCompiler(c Options, d Dependencies) (*Compiler, error) {
+func NewCompiler(c Options, d Deps) (*Compiler, error) {
 	if d.Frontend == nil {
 		return nil, fmt.Errorf("frontend dependency required")
 	}
@@ -61,6 +50,12 @@ func NewCompiler(c Options, d Dependencies) (*Compiler, error) {
 		return nil, fmt.Errorf("builder dependency required")
 	}
 
+	if g, ok := d.Frontend.(cappolicy.PolicyGuarantor); ok && c.RequireDeterminism && !g.Guarantees().Deterministic {
+		return nil, fmt.Errorf("deterministic compiler requires deterministic frontend")
+	}
+	if c.Target.IntegerBits != 0 && c.Target.IntegerBits != 32 && c.Target.IntegerBits != 64 {
+		return nil, fmt.Errorf("invalid integer width")
+	}
 	if c.MaxSourceBytes < 0 {
 		return nil, fmt.Errorf("maxSourceBytes must be nonnegative")
 	}
@@ -79,7 +74,7 @@ func NewCompiler(c Options, d Dependencies) (*Compiler, error) {
 		if (target.OS != "" && target.OS != "wasip1") || (target.Arch != "" && target.Arch != "wasm") {
 			return nil, fmt.Errorf("WASI compiler target mismatch")
 		}
-		target = capbuilder.Target{OS: "wasip1", Arch: "wasm"}
+		target.OS, target.Arch = "wasip1", "wasm"
 	}
 	if target.OS == "" {
 		target.OS = runtime.GOOS
@@ -134,6 +129,9 @@ func (c *Compiler) Compile(ctx context.Context, sourceCode string) (*capartifact
 	if tc.GOOS != c.target.OS || tc.GOARCH != c.target.Arch {
 		return nil, fmt.Errorf("builder target mismatch: requested %s/%s, got %s/%s", c.target.OS, c.target.Arch, tc.GOOS, tc.GOARCH)
 	}
+	if c.target.IntegerBits != 0 && tc.IntegerBits != c.target.IntegerBits {
+		return nil, fmt.Errorf("builder integer model mismatch")
+	}
 	if prepared.IntegerBits != 0 && prepared.IntegerBits != tc.IntegerBits {
 		return nil, fmt.Errorf("source policy integer model mismatch: reviewed %d-bit, builder %d-bit", prepared.IntegerBits, tc.IntegerBits)
 	}
@@ -150,7 +148,7 @@ func (c *Compiler) Compile(ctx context.Context, sourceCode string) (*capartifact
 		RuntimeSHA256: artifact.RuntimeDigest(), SourceSHA256: artifact.Digest([]byte(sourceCode)),
 		InjectedSHA256: artifact.Digest([]byte(gasInjectedCode)), EntrySHA256: artifact.Digest([]byte(entryCode)),
 	}
-	identity, err := json.Marshal(struct {
+	hash, err := artifact.JSONDigest(struct {
 		Build      capartifact.ArtifactBuild
 		ABI        *abi.ABI
 		Profile    *capgas.GasProfile
@@ -160,7 +158,7 @@ func (c *Compiler) Compile(ctx context.Context, sourceCode string) (*capartifact
 	if err != nil {
 		return nil, err
 	}
-	hash := generateBuildHash(string(identity))
+
 	record := &capartifact.Artifact{SourcePolicy: prepared.PolicyID, Guarantees: prepared.Guarantees, ProtocolVersion: capprotocol.ProtocolVersion, ABI: contractABI, GasProfile: gasProfile, CompileTime: time.Now(), SourceHash: hash}
 	cacheDir := filepath.Join(outputDir, "contract_"+hash)
 	if cached, ok, err := loadCachedArtifact(buildCtx, cacheDir, record, build); ok || err != nil {
@@ -189,12 +187,8 @@ func (c *Compiler) buildExecutable(parent context.Context, tc capbuilder.Toolcha
 		return nil, err
 	}
 	defer os.RemoveAll(buildDir)
-	normalized, err := ensurePackageMain(contractCode)
-	if err != nil {
-		return nil, err
-	}
 	files := contractruntime.SourceFiles()
-	files["contract.go"] = normalized
+	files["contract.go"] = contractCode
 	files["entry.go"] = entryCode
 	for name, source := range files {
 		path := filepath.Join(buildDir, filepath.FromSlash(name))
@@ -319,27 +313,4 @@ func readCacheRecord(ctx context.Context, path string) ([]byte, error) {
 		err = ctx.Err()
 	}
 	return data, err
-}
-
-func generateBuildHash(sourceCode string) string {
-	h := sha256.New()
-	_, _ = fmt.Fprintf(h, "%s\x00%s", compilerBuildID, runtime.Version())
-	_, _ = h.Write([]byte{0})
-	_, _ = h.Write([]byte(artifact.RuntimeDigest()))
-	_, _ = h.Write([]byte(sourceCode))
-	return hex.EncodeToString(h.Sum(nil))
-}
-
-func ensurePackageMain(sourceCode string) (string, error) {
-	fset := token.NewFileSet()
-	file, err := parser.ParseFile(fset, "", sourceCode, parser.ParseComments)
-	if err != nil {
-		return "", err
-	}
-	file.Name = ast.NewIdent("main")
-	var buf bytes.Buffer
-	if err := format.Node(&buf, fset, file); err != nil {
-		return "", err
-	}
-	return buf.String(), nil
 }

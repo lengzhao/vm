@@ -1,9 +1,9 @@
 package gas
 
-type GasInjector interface{ InjectGas(string) (string, error) }
+import "go/ast"
 
 type GasProfileBuilder interface {
-	BuildProfile(string) (*GasProfile, error)
+	BuildProfile(*ast.File) (*GasProfile, error)
 }
 
 type GasEstimator interface {

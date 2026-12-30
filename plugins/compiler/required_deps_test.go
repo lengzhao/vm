@@ -5,7 +5,7 @@ import (
 )
 
 func TestCompilerRequiresExplicitDependencies(t *testing.T) {
-	for name, deps := range map[string]Dependencies{
+	for name, deps := range map[string]Deps{
 		"both":     {},
 		"frontend": {Builder: &rejectingBuilder{}},
 		"builder":  {Frontend: rejectingFrontend{}},

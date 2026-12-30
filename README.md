@@ -47,7 +47,7 @@ func main() {
 }
 ```
 
-`vm.Open(ctx, assembly.Config)` 返回 `vm.Runtime` 接口（`App()` 和 `Stop(ctx)`）；装配诊断可通过 `assembly.Build` 获取具体类型；根包与 assembly 不隐式注册插件。可导入 `plugins/all`，也可只导入所需实现。默认图根 ID 为 `vm`，门面是 `Runtime.App()`（`cap/app.App`）。单能力根使用 `assembly.BuildAs[T]`。
+单根应用通过 `vm.Open` 或 `vm.Load` 获得 `*vm.Runtime`，使用 `App()` 调用业务能力，最后调用 `Stop(ctx)`。宿主显式导入所需插件或 `plugins/all`。单能力用 `assembly.BuildAs[T]`。App 与批处理共用一张图时用 `assembly.BuildServices[T]` 或 `assembly.LoadInto[T]`，见[集成示例](examples/integration/main.go)。修改预设后执行 `go generate ./presets`。
 
 编译返回不含地址的 `cap/artifact.Artifact`；部署显式接收域输入，不修改编译产物。`cap/contract.Contract` 将代码与地址、部署记录绑定。执行结果自包含 binary Data、Type、Events、GasConsumed，调用方应保存本次结果。
 

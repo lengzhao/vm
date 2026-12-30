@@ -6,7 +6,6 @@ import (
 	"github.com/lengzhao/vm/assembly"
 	"github.com/lengzhao/vm/cap/compiler"
 	"github.com/lengzhao/vm/cap/execution"
-	"github.com/lengzhao/vm/cap/policy"
 )
 
 func TestIndependentPresets(t *testing.T) {
@@ -17,7 +16,7 @@ func TestIndependentPresets(t *testing.T) {
 			t.Fatal(name)
 		}
 	}
-	for _, name := range []string{"compiler", "builder", "frontend", "injector", "profiler", "abi"} {
+	for _, name := range []string{"compiler", "builder", "frontend", "policy", "profiler", "abi", "security", "injector"} {
 		if _, ok := e.Plugins[name]; ok {
 			t.Fatal(name)
 		}
@@ -39,20 +38,42 @@ func TestIndependentPresets(t *testing.T) {
 	}
 }
 
-func TestTypedPolicyPreset(t *testing.T) {
-	type deps struct {
-		Security policy.SecurityReviewer `json:"security"`
-		Policy   policy.SourcePolicy     `json:"policy"`
+func TestPresetDeterminism(t *testing.T) {
+	for _, required := range []bool{false, true} {
+		cfg := assembly.DefaultConfig(assembly.Options{RequireDeterminism: required})
+		for _, id := range []string{"policy", "frontend", "compiler", "validator"} {
+			key := "requireDeterminism"
+			if id == "policy" {
+				key = "deterministic"
+			}
+			if cfg.Plugins[id].(map[string]any)["config"].(map[string]any)[key] != required {
+				t.Fatal(id, required)
+			}
+		}
 	}
-	graph := assembly.PolicyPlugins(assembly.Options{EnableSecurityChecks: true, RequireDeterminism: true})
-	services, rt, err := assembly.BuildInto[deps](t.Context(), graph)
-	if err != nil {
-		t.Fatal(err)
+}
+
+func TestCompilerRejectsContradictoryPolicy(t *testing.T) {
+	cfg := assembly.CompilerConfig(assembly.Options{})
+	cfg.Plugins["compiler"].(map[string]any)["config"].(map[string]any)["requireDeterminism"] = true
+	if _, rt, err := assembly.BuildAs[compiler.ContractCompiler](t.Context(), cfg); err == nil {
+		defer rt.Stop(t.Context())
+		t.Fatal("deterministic compiler accepted development frontend")
 	}
-	if services.Security == nil || services.Policy.ID() == "" || rt.App() != nil {
-		t.Error("unexpected policy graph")
+}
+
+func TestMultiRootRejectsInvalidSelection(t *testing.T) {
+	type services struct {
+		VM           any   `json:"vm"`
+		Dependencies []any `json:"dependencies"`
 	}
-	if err = rt.Stop(t.Context()); err != nil {
-		t.Fatal(err)
+	for _, roots := range [][]string{{"vm", "vm"}, {"missing"}, {"dependencies"}, {""}} {
+		cfg := assembly.DefaultConfig(assembly.Options{})
+		cfg.Root = ""
+		cfg.Roots = roots
+		if _, life, err := assembly.BuildServices[services](t.Context(), cfg); err == nil {
+			life.Stop(t.Context())
+			t.Fatal(roots)
+		}
 	}
 }

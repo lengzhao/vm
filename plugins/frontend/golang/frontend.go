@@ -3,17 +3,16 @@ package golang
 import (
 	"context"
 	_ "embed"
-	"errors"
 	"fmt"
-	"go/ast"
 	"go/format"
-	"go/parser"
-	"go/token"
 	"strings"
+
+	"github.com/lengzhao/vm/gosource"
 
 	"github.com/lengzhao/pluginkit"
 
-	"github.com/lengzhao/vm/abi"
+	"github.com/lengzhao/vm/cap/abi"
+	capartifact "github.com/lengzhao/vm/cap/artifact"
 	capcompiler "github.com/lengzhao/vm/cap/compiler"
 	capgas "github.com/lengzhao/vm/cap/gas"
 	cappolicy "github.com/lengzhao/vm/cap/policy"
@@ -21,9 +20,7 @@ import (
 )
 
 type Deps struct {
-	Policy   cappolicy.SourcePolicy   `json:"policy"`
-	ABI      capcompiler.ABIGenerator `json:"abi"`
-	Injector capgas.GasInjector       `json:"injector"`
+	Policy   gosource.SourcePolicy    `json:"policy"`
 	Profiler capgas.GasProfileBuilder `json:"profiler"`
 }
 type Config struct {
@@ -32,7 +29,7 @@ type Config struct {
 type Frontend struct{ deps Deps }
 
 func New(c Config, d Deps) (*Frontend, error) {
-	if d.Policy == nil || d.ABI == nil || d.Injector == nil || d.Profiler == nil {
+	if d.Policy == nil || d.Profiler == nil {
 		return nil, fmt.Errorf("frontend dependencies required")
 	}
 	if d.Policy.ID() == "" {
@@ -43,46 +40,66 @@ func New(c Config, d Deps) (*Frontend, error) {
 	}
 	return &Frontend{deps: d}, nil
 }
+
+func (c *Frontend) Guarantees() capartifact.PolicyGuarantees {
+	return cappolicy.GuaranteesOf(c.deps.Policy)
+}
+
+// GenerateABI performs the same review as compilation without instrumentation.
+func (c *Frontend) GenerateABI(ctx context.Context, text string) (*abi.ABI, error) {
+	return c.inspect(ctx, gosource.NewSource(text))
+}
+
+func (c *Frontend) inspect(ctx context.Context, unit *gosource.Source) (*abi.ABI, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if err := c.deps.Policy.Review(unit); err != nil {
+		return nil, err
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	// A custom policy cannot waive the compiler-owned runtime boundary.
+	if err := unit.ReviewRuntimeBoundary(); err != nil {
+		return nil, &capcompiler.SourceError{Code: capcompiler.SourcePolicy, Cause: err}
+	}
+	schema, err := unit.CallableABI()
+	if err != nil {
+		var cause error = &capprotocol.ExecutionError{Code: capprotocol.CodeUnsupportedABI, Message: err.Error(), Cause: err}
+		if c.Guarantees().Deterministic {
+			cause = &capcompiler.SourceError{Code: capcompiler.SourcePolicy, Cause: cause}
+		}
+		return nil, fmt.Errorf("failed to generate ABI: %w", cause)
+	}
+	return schema, ctx.Err()
+}
 func (c *Frontend) Prepare(ctx context.Context, source string) (capcompiler.Prepared, error) {
 	var out capcompiler.Prepared
-	if err := ctx.Err(); err != nil {
-		return out, err
-	}
-	if err := c.deps.Policy.Review(source); err != nil {
-		return out, err
-	}
-	if err := ctx.Err(); err != nil {
-		return out, err
-	}
-	abi, err := c.deps.ABI.Generate(source)
+	unit := gosource.NewSource(source)
+	schema, err := c.inspect(ctx, unit)
 	if err != nil {
-		var diagnostic *capprotocol.ExecutionError
-		if errors.As(err, &diagnostic) && diagnostic.Code == capprotocol.CodeUnsupportedABI && cappolicy.GuaranteesOf(c.deps.Policy).Deterministic {
-			err = &capcompiler.SourceError{Code: capcompiler.SourcePolicy, Cause: err}
-		}
-		return out, fmt.Errorf("failed to generate ABI: %w", err)
-	}
-	if err := ctx.Err(); err != nil {
 		return out, err
 	}
-	profile, err := c.deps.Profiler.BuildProfile(source)
+	file, err := unit.Syntax()
+	if err != nil {
+		return out, err
+	}
+	profile, err := c.deps.Profiler.BuildProfile(file)
 	if err != nil {
 		return out, fmt.Errorf("failed to build gas profile: %w", err)
 	}
 	if err := ctx.Err(); err != nil {
 		return out, err
 	}
-	injected, err := c.deps.Injector.InjectGas(source)
+	injected, err := instrument(source)
 	if err != nil {
 		return out, fmt.Errorf("failed to inject gas: %w", err)
-	}
-	if err := c.ensureNoMain(injected); err != nil {
-		return out, err
 	}
 	if err := ctx.Err(); err != nil {
 		return out, err
 	}
-	entry, err := c.GenerateEntry(abi)
+	entry, err := c.GenerateEntry(schema)
 	if err != nil {
 		return out, fmt.Errorf("failed to generate entry: %w", err)
 	}
@@ -93,23 +110,10 @@ func (c *Frontend) Prepare(ctx context.Context, source string) (capcompiler.Prep
 	if model, ok := c.deps.Policy.(cappolicy.IntegerModel); ok {
 		bits = model.IntegerBits()
 	}
-	return capcompiler.Prepared{IntegerBits: bits, Source: injected, Entry: entry, PolicyID: c.deps.Policy.ID(), Guarantees: cappolicy.GuaranteesOf(c.deps.Policy), ABI: abi, GasProfile: profile}, nil
+	return capcompiler.Prepared{IntegerBits: bits, Source: injected, Entry: entry, PolicyID: c.deps.Policy.ID(), Guarantees: c.Guarantees(), ABI: schema, GasProfile: profile}, nil
 }
-func init() { pluginkit.Register("frontend/go", New) }
-func (c *Frontend) ensureNoMain(sourceCode string) error {
-	fset := token.NewFileSet()
-	file, err := parser.ParseFile(fset, "", sourceCode, parser.ParseComments)
-	if err != nil {
-		return fmt.Errorf("failed to parse source code: %w", err)
-	}
 
-	for _, decl := range file.Decls {
-		if funcDecl, ok := decl.(*ast.FuncDecl); ok && funcDecl.Name.Name == "main" {
-			return fmt.Errorf("contract source code should not contain main function")
-		}
-	}
-	return nil
-}
+func init() { pluginkit.Register("frontend/go", New) }
 
 // GenerateEntry 生成合约入口与 Gas 辅助代码
 func (c *Frontend) GenerateEntry(contractABI *abi.ABI) (string, error) {
@@ -156,7 +160,11 @@ func generateFunctionCase(fn abi.Function) (string, error) {
 		fmt.Fprintf(&b, "%s, __vmArgErr%d := %s(req.Args[%d])\n", args[i], i, parser, i)
 		fmt.Fprintf(&b, "if __vmArgErr%d != nil { __vmFail(__vmProtocol.CodeInvalidArguments, %q + __vmArgErr%d.Error()) }\n", i, fmt.Sprintf("invalid arg %d (%s): ", i, input.Type), i)
 	}
-	outputs := make([]string, len(fn.Outputs))
+	n := len(fn.Outputs)
+	if fn.ReturnsError {
+		n++
+	}
+	outputs := make([]string, n)
 	for i := range outputs {
 		outputs[i] = fmt.Sprintf("__vmOut%d", i)
 	}
@@ -164,7 +172,7 @@ func generateFunctionCase(fn abi.Function) (string, error) {
 		fmt.Fprintf(&b, "%s := ", strings.Join(outputs, ", "))
 	}
 	fmt.Fprintf(&b, "%s(%s)\n", fn.Name, strings.Join(args, ", "))
-	if len(outputs) > 0 && fn.Outputs[len(outputs)-1].Type == "error" {
+	if fn.ReturnsError {
 		last := outputs[len(outputs)-1]
 		fmt.Fprintf(&b, "if %s != nil { __vmFail(__vmProtocol.CodeContractError, %s.Error()) }\n", last, last)
 		outputs = outputs[:len(outputs)-1]

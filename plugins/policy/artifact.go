@@ -5,27 +5,31 @@ import (
 	"fmt"
 	"runtime"
 
+	"github.com/lengzhao/vm/artifact"
 	capartifact "github.com/lengzhao/vm/cap/artifact"
-	cappolicy "github.com/lengzhao/vm/cap/policy"
-	"github.com/lengzhao/vm/plugins/artifact"
 )
 
 // ArtifactOptions separates accepted policy identities from required guarantees.
 type ArtifactOptions struct {
+	IntegerBits        int
 	TargetOS           string
 	TargetArch         string
 	RequiredGuarantees capartifact.PolicyGuarantees
 	AcceptedPolicies   []string
 }
 type ArtifactValidator struct {
+	integerBits          int
 	targetOS, targetArch string
 	required             capartifact.PolicyGuarantees
 	accepted             map[string]bool
 }
 
-func NewArtifactValidator(o ArtifactOptions, source cappolicy.SourcePolicy) (*ArtifactValidator, error) {
-	if source == nil || source.ID() == "" {
-		return nil, fmt.Errorf("artifact source policy required")
+func NewArtifactValidator(o ArtifactOptions) (*ArtifactValidator, error) {
+	if o.IntegerBits != 0 && o.IntegerBits != 32 && o.IntegerBits != 64 {
+		return nil, fmt.Errorf("invalid integer width")
+	}
+	if len(o.AcceptedPolicies) == 0 {
+		return nil, fmt.Errorf("accepted policies required")
 	}
 	if o.TargetOS == "" {
 		o.TargetOS = runtime.GOOS
@@ -36,12 +40,7 @@ func NewArtifactValidator(o ArtifactOptions, source cappolicy.SourcePolicy) (*Ar
 	if !((o.TargetOS == "wasip1" && o.TargetArch == "wasm") || ((o.TargetOS == runtime.GOOS || o.TargetOS == "linux") && o.TargetArch == runtime.GOARCH)) {
 		return nil, fmt.Errorf("unsupported artifact target")
 	}
-	required := o.RequiredGuarantees
-	required.Deterministic = required.Deterministic || cappolicy.GuaranteesOf(source).Deterministic
 	ids := o.AcceptedPolicies
-	if len(ids) == 0 {
-		ids = []string{source.ID()}
-	}
 	accepted := make(map[string]bool, len(ids))
 	for _, id := range ids {
 		if id == "" {
@@ -49,7 +48,7 @@ func NewArtifactValidator(o ArtifactOptions, source cappolicy.SourcePolicy) (*Ar
 		}
 		accepted[id] = true
 	}
-	return &ArtifactValidator{targetOS: o.TargetOS, targetArch: o.TargetArch, required: required, accepted: accepted}, nil
+	return &ArtifactValidator{integerBits: o.IntegerBits, targetOS: o.TargetOS, targetArch: o.TargetArch, required: o.RequiredGuarantees, accepted: accepted}, nil
 }
 func (v *ArtifactValidator) ValidateArtifact(ctx context.Context, a *capartifact.Artifact) error {
 	if ctx == nil {
@@ -69,6 +68,9 @@ func (v *ArtifactValidator) ValidateArtifact(ctx context.Context, a *capartifact
 	}
 	if err := artifact.Validate(ctx, a); err != nil {
 		return err
+	}
+	if v.integerBits != 0 && a.Manifest.Build.Toolchain.IntegerBits != v.integerBits {
+		return fmt.Errorf("artifact integer model mismatch")
 	}
 	return artifact.ValidateTargetRules(a, v.targetOS, v.targetArch)
 }

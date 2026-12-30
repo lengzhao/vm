@@ -22,7 +22,7 @@ func TestBackupRestoreAndRefuseOverwrite(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	if e = s.Start(ctx); e != nil {
+	if e = s.Prepare(ctx); e != nil {
 		t.Fatal(e)
 	}
 	tx, e := s.Begin(ctx)
@@ -35,7 +35,7 @@ func TestBackupRestoreAndRefuseOverwrite(t *testing.T) {
 	if e = tx.Commit(ctx); e != nil {
 		t.Fatal(e)
 	}
-	if e = s.Stop(ctx); e != nil {
+	if e = s.Close(ctx); e != nil {
 		t.Fatal(e)
 	}
 	backup := filepath.Join(dir, "backup.db")
@@ -60,10 +60,10 @@ func TestBackupRestoreAndRefuseOverwrite(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	if e = r.Start(ctx); e != nil {
+	if e = r.Prepare(ctx); e != nil {
 		t.Fatal(e)
 	}
-	defer r.Stop(ctx)
+	defer r.Close(ctx)
 	read, e := r.Begin(ctx)
 	if e != nil {
 		t.Fatal(e)
@@ -100,10 +100,10 @@ func TestMaintenanceNeverMutatesReadOnlySource(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	if e = s.Start(ctx); e != nil {
+	if e = s.Prepare(ctx); e != nil {
 		t.Fatal(e)
 	}
-	if e = s.Stop(ctx); e != nil {
+	if e = s.Close(ctx); e != nil {
 		t.Fatal(e)
 	}
 	original, e := os.ReadFile(path)

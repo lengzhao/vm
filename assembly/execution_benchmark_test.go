@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/lengzhao/vm"
+
 	"github.com/lengzhao/vm/assembly"
 	capdeployment "github.com/lengzhao/vm/cap/deployment"
 	capexecution "github.com/lengzhao/vm/cap/execution"
@@ -23,9 +25,10 @@ func BenchmarkExecutionWorkingSet(b *testing.B) {
 				if backend == "wazero" {
 					cfg.Plugins["compiler"].(map[string]any)["use"] = "compiler/wasip1"
 					cfg.Plugins["runner"] = map[string]any{"use": "runner/wazero", "config": map[string]any{"engine": "compiler", "memoryMB": 256}}
-					cfg.Plugins["validator"].(map[string]any)["config"] = map[string]any{"targetOS": "wasip1", "targetArch": "wasm"}
+					cfg.Plugins["validator"].(map[string]any)["config"].(map[string]any)["targetOS"] = "wasip1"
+					cfg.Plugins["validator"].(map[string]any)["config"].(map[string]any)["targetArch"] = "wasm"
 				}
-				rt, err := assembly.Build(ctx, cfg)
+				rt, err := vm.Open(ctx, cfg)
 				if err != nil {
 					b.Fatal(err)
 				}

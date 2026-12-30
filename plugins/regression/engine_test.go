@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/lengzhao/vm/abi"
+	"github.com/lengzhao/vm/cap/abi"
 )
 
 func TestCompile(t *testing.T) {
@@ -680,7 +680,7 @@ func abiPlaceholder() *abi.ABI {
 	return &abi.ABI{Version: abi.SchemaVersion,
 		PackageName: "test",
 		Functions: []abi.Function{
-			{View: new(bool), Name: "TestFunc"},
+			{Name: "TestFunc"},
 		},
 	}
 }

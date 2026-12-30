@@ -1,20 +1,23 @@
 package regression
 
 import (
+	"errors"
 	"testing"
+
+	"github.com/lengzhao/vm/gosource"
 )
 
-func TestNewSecurityReviewer(t *testing.T) {
-	reviewer := NewSecurityReviewer()
+func TestStrictSource(t *testing.T) {
+	reviewer := strictSource()
 	if reviewer == nil {
-		t.Error("Expected SecurityReviewer to be created, got nil")
+		t.Error("Expected source policy to be created, got nil")
 	}
 }
 
 // 宿主根包不得被合约导入
 
 func TestReview_ValidCode(t *testing.T) {
-	reviewer := NewSecurityReviewer()
+	reviewer := strictSource()
 
 	validCode := `
 package main
@@ -33,13 +36,13 @@ func Add(a, b int) int {
 }
 `
 
-	if err := reviewer.Review(validCode); err != nil {
+	if err := reviewer.Review(gosource.NewSource(validCode)); err != nil {
 		t.Errorf("Expected no error for valid code, got %v", err)
 	}
 }
 
 func TestReview_InvalidImport(t *testing.T) {
-	reviewer := NewSecurityReviewer()
+	reviewer := strictSource()
 
 	invalidCode := `
 package main
@@ -51,13 +54,13 @@ import (
 func Hello() {}
 `
 
-	err := reviewer.Review(invalidCode)
+	err := reviewer.Review(gosource.NewSource(invalidCode))
 	if err == nil {
 		t.Fatal("Expected error for invalid import, got nil")
 	}
 
-	secErr, ok := err.(*SecurityError)
-	if !ok {
+	var secErr *SecurityError
+	if !errors.As(err, &secErr) {
 		t.Fatalf("Expected SecurityError, got %T", err)
 	}
 	if secErr.ErrorType != ImportNotAllowed {
@@ -66,7 +69,7 @@ func Hello() {}
 }
 
 func TestReview_ForbiddenKeywords(t *testing.T) {
-	reviewer := NewSecurityReviewer()
+	reviewer := strictSource()
 
 	cases := []struct {
 		name string
@@ -102,7 +105,7 @@ func TestReview_ForbiddenKeywords(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			err := reviewer.Review(tc.code)
+			err := reviewer.Review(gosource.NewSource(tc.code))
 			if err == nil {
 				t.Fatalf("Expected error for %s", tc.name)
 			}
@@ -121,7 +124,7 @@ func TestReview_ForbiddenKeywords(t *testing.T) {
 }
 
 func TestReview_GlobalVarNotAllowed(t *testing.T) {
-	reviewer := NewSecurityReviewer()
+	reviewer := strictSource()
 
 	code := `
 package main
@@ -132,12 +135,12 @@ func Hello() int {
 	return counter
 }
 `
-	err := reviewer.Review(code)
+	err := reviewer.Review(gosource.NewSource(code))
 	if err == nil {
 		t.Fatal("Expected error for package-level var")
 	}
-	secErr, ok := err.(*SecurityError)
-	if !ok {
+	var secErr *SecurityError
+	if !errors.As(err, &secErr) {
 		t.Fatalf("Expected SecurityError, got %T", err)
 	}
 	if secErr.ErrorType != GlobalVarNotAllowed {
@@ -146,7 +149,7 @@ func Hello() int {
 }
 
 func TestReview_HostRootImportNotAllowed(t *testing.T) {
-	reviewer := NewSecurityReviewer()
+	reviewer := strictSource()
 	code := `
 package main
 
@@ -154,14 +157,14 @@ import "github.com/lengzhao/vm"
 
 func Hello() {}
 `
-	err := reviewer.Review(code)
+	err := reviewer.Review(gosource.NewSource(code))
 	if err == nil {
 		t.Fatal("expected host root import to be rejected")
 	}
 }
 
 func TestReview_ConstAllowed(t *testing.T) {
-	reviewer := NewSecurityReviewer()
+	reviewer := strictSource()
 
 	code := `
 package main
@@ -172,7 +175,7 @@ func Hello() int {
 	return Max
 }
 `
-	if err := reviewer.Review(code); err != nil {
+	if err := reviewer.Review(gosource.NewSource(code)); err != nil {
 		t.Errorf("Expected const to be allowed, got %v", err)
 	}
 }

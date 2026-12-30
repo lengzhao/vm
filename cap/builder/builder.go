@@ -5,7 +5,10 @@ import (
 	"context"
 )
 
-type Target struct{ OS, Arch string }
+type Target struct {
+	OS, Arch    string
+	IntegerBits int
+}
 
 // Toolchain is one probed, pinned build environment; actual identity participates in the artifact.
 type Toolchain struct {

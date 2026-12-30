@@ -5,6 +5,8 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/lengzhao/vm"
+
 	"github.com/lengzhao/pluginkit"
 	"github.com/lengzhao/pluginkit/build"
 
@@ -36,7 +38,7 @@ func TestEngineAcceptsBeginOnlyStatePlugin(t *testing.T) {
 	ctx := context.Background()
 	cfg := assembly.DefaultConfig(assembly.Options{ContractStorageDir: t.TempDir()})
 	cfg.Plugins["state"] = map[string]any{"use": "test/begin-only-state"}
-	rt, err := assembly.Build(ctx, cfg)
+	rt, err := vm.Open(ctx, cfg)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -32,7 +32,7 @@ func TestExecuteTransactionLeavesOwnershipWithCaller(t *testing.T) {
 		return &caprunner.CallResult{Data: []byte{1, 0, 0, 0, 0, 0, 0, 0}, Type: binary.Schema{Kind: "int64"}, GasConsumed: 12, Events: []caphost.Event{{Name: "event"}}}, nil
 	}}
 	e := testEngine(t, d)
-	r, err := e.ExecuteTransaction(ctx, capexecution.ExecutionRequest{Address: "a", Function: "F"}, tx)
+	r, err := e.kernel.ExecuteTransaction(ctx, capexecution.ExecutionRequest{Address: "a", Function: "F"}, tx)
 	if err != nil || string(r.Data) !=
 		encoded(t, int64(1)) {
 		t.Fatal(r, err)
@@ -63,7 +63,7 @@ func TestExecuteTransactionFailureAndCancellation(t *testing.T) {
 		return &caprunner.CallResult{Data: []byte{1, 0, 0, 0, 0, 0, 0, 0}, Type: binary.Schema{Kind: "int64"}, Events: []caphost.Event{{Name: "bad"}}, GasConsumed: 12}, boom
 	}}
 	e := testEngine(t, d)
-	r, err := e.ExecuteTransaction(ctx, capexecution.ExecutionRequest{Address: "a", Function: "F"}, tx)
+	r, err := e.kernel.ExecuteTransaction(ctx, capexecution.ExecutionRequest{Address: "a", Function: "F"}, tx)
 	if !errors.Is(err, boom) || r == nil || r.Data != nil || r.Events != nil || r.GasConsumed != 12 {
 		t.Fatal(r, err)
 	}
@@ -72,10 +72,10 @@ func TestExecuteTransactionFailureAndCancellation(t *testing.T) {
 	}
 	canceled, cancel := context.WithCancel(ctx)
 	cancel()
-	if _, err := e.ExecuteTransaction(canceled, capexecution.ExecutionRequest{Address: "a", Function: "F"}, tx); !errors.Is(err, context.Canceled) {
+	if _, err := e.kernel.ExecuteTransaction(canceled, capexecution.ExecutionRequest{Address: "a", Function: "F"}, tx); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
-	if _, err := e.ExecuteTransaction(ctx, capexecution.ExecutionRequest{Address: "a", Function: "F"}, nil); err == nil {
+	if _, err := e.kernel.ExecuteTransaction(ctx, capexecution.ExecutionRequest{Address: "a", Function: "F"}, nil); err == nil {
 		t.Fatal("nil transaction")
 	}
 }
@@ -94,7 +94,7 @@ func TestTransactionExecutionMatchesLoadError(t *testing.T) {
 	tx, _ := state.NewMVCCStore().Begin(ctx)
 	defer tx.Rollback()
 	_, serial := e.Execute(ctx, capexecution.ExecutionRequest{Address: "a", Function: "F"})
-	_, scheduled := e.ExecuteTransaction(ctx, capexecution.ExecutionRequest{Address: "a", Function: "F"}, tx)
+	_, scheduled := e.kernel.ExecuteTransaction(ctx, capexecution.ExecutionRequest{Address: "a", Function: "F"}, tx)
 	if serial == nil || scheduled == nil || serial.Error() != scheduled.Error() {
 		t.Fatal(serial, scheduled)
 	}
@@ -107,7 +107,7 @@ func TestExecutionRequestShapeHasStableCode(t *testing.T) {
 	defer tx.Rollback()
 	for _, req := range []capexecution.ExecutionRequest{{Address: "a"}, {Function: "F"}} {
 		_, serial := e.Execute(ctx, req)
-		_, scheduled := e.ExecuteTransaction(ctx, req, tx)
+		_, scheduled := e.kernel.ExecuteTransaction(ctx, req, tx)
 		for _, err := range []error{serial, scheduled} {
 			var ee *capprotocol.ExecutionError
 			if !errors.As(err, &ee) || ee.Code != capprotocol.CodeInvalidRequest {

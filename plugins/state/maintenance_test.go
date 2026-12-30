@@ -118,7 +118,7 @@ func TestBoltBackupExcludesUncommittedWritesAndHandlesErrors(t *testing.T) {
 	if e := s.Backup(during, cancelBackupWriter{stop}); !errors.Is(e, context.Canceled) {
 		t.Fatal("mid-copy cancellation lost", e)
 	}
-	if e := s.Stop(ctx); e != nil {
+	if e := s.Close(ctx); e != nil {
 		t.Fatal(e)
 	}
 	if e := s.Backup(ctx, &b); !errors.Is(e, capstate.ErrStateUnavailable) {

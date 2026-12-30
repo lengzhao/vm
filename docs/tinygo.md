@@ -16,7 +16,7 @@ builder:
 # intBits: 32
 ```
 
-确定性合约须在 `policy/go` 配置 `deterministic: true` 和 `intBits: 32`。其策略 ID 带 `-int32` 后缀，与默认的 64 位策略隔离；编译器在构建前拒绝整数模型不匹配的工具链，默认产物校验也拒绝不同策略混用。TinyGo WASI 内部 int/uint 为 32 位，ABI 继续仅允许固定宽度整数。
+建议从 assembly.Options 设置 Target 为 wasip1/wasm、IntegerBits 为 32，并打开 RequireDeterminism，再选择 TinyGo 和 wazero。手写 YAML 时需同步 compiler 和 validator 的 intBits 及 validator.acceptedPolicies。确定性合约须在 `policy/go` 配置 `deterministic: true` 和 `intBits: 32`。其策略 ID 带 `-int32` 后缀，与默认的 64 位策略隔离；编译器在构建前拒绝整数模型不匹配的工具链，默认产物校验也拒绝不同策略混用。TinyGo WASI 内部 int/uint 为 32 位，ABI 继续仅允许固定宽度整数。
 
 compiler 选择 `compiler/wasip1`，runner 选择 `runner/wazero`，validator 的目标设为 `wasip1/wasm`。首次编译可在 compiler config 中设置 `buildTimeout: 3m`。
 

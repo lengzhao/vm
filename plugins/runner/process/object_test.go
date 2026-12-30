@@ -9,13 +9,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/lengzhao/vm/artifact/artifacttest"
 	capartifact "github.com/lengzhao/vm/cap/artifact"
 	caphost "github.com/lengzhao/vm/cap/host"
 	capprotocol "github.com/lengzhao/vm/cap/protocol"
 	caprunner "github.com/lengzhao/vm/cap/runner"
 	capstate "github.com/lengzhao/vm/cap/state"
-	"github.com/lengzhao/vm/plugins/artifact/artifacttest"
-	"github.com/lengzhao/vm/plugins/objects/defaultobject"
+	"github.com/lengzhao/vm/defaultobject"
 	"github.com/lengzhao/vm/plugins/state"
 )
 

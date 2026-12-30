@@ -12,7 +12,7 @@ vm/
 ├── plugins/execution/          # 调用树内核
 ├── plugins/executor/           # 事务完成与 Execute
 ├── plugins/runner/process/     # 注入环境变量、解析 events
-├── plugins/callcontext/        # 上下文解析与传递
+├── callcontext/        # 上下文解析与传递
 └── contractapi/         # 合约侧默认库
 ```
 
@@ -117,4 +117,4 @@ Engine 在调用 Runner 前把 Host 解析为独立的值快照，不将可变 H
 配置的最大 Gas 是硬上限，单次调用只能进一步收紧。并发请求使用各自的 ExecuteResult，无最近结果查询接口。
 事件字段中的通用 JSON 数值解码为 json.Number，以保留大整数。
 
-运行时初始化、Gas 和事件收集由 plugins/contractruntime 管理，不属于合约公共 API，见 [运行时边界](contract_runtime_boundary.md)。
+运行时初始化、Gas 和事件收集由 contractruntime 管理，不属于合约公共 API，见 [运行时边界](contract_runtime_boundary.md)。

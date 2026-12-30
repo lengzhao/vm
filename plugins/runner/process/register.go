@@ -8,7 +8,7 @@ import (
 	"github.com/lengzhao/pluginkit"
 
 	caprunner "github.com/lengzhao/vm/cap/runner"
-	sandbox "github.com/lengzhao/vm/plugins/sandbox/docker"
+	sandbox "github.com/lengzhao/vm/sandbox/docker"
 )
 
 type Config struct {
@@ -42,7 +42,7 @@ func NewDockerPlugin(c DockerConfig) (caprunner.Runner, error) {
 	if err != nil {
 		return nil, err
 	}
-	timeout := 30 * time.Second
+	var timeout time.Duration
 	if c.Timeout != "" {
 		timeout, err = time.ParseDuration(c.Timeout)
 		if err != nil {

@@ -2,6 +2,10 @@ package app
 
 import (
 	"context"
+	"time"
+
+	capexecution "github.com/lengzhao/vm/cap/execution"
+
 	"github.com/lengzhao/vm/cap/compiler"
 	"github.com/lengzhao/vm/cap/contract"
 	"github.com/lengzhao/vm/cap/deployment"
@@ -10,17 +14,17 @@ import (
 	"github.com/lengzhao/vm/cap/policy"
 	"github.com/lengzhao/vm/cap/runner"
 	"github.com/lengzhao/vm/cap/state"
+	"github.com/lengzhao/vm/gosource"
+	"github.com/lengzhao/vm/plugins/estimator"
 	"github.com/lengzhao/vm/plugins/execution"
 	"github.com/lengzhao/vm/plugins/executor"
-	"github.com/lengzhao/vm/plugins/query"
-	"time"
 )
 
 type testOptions = execution.Options
 type testDependencies struct {
 	Objects   objects.ObjectService
-	Policy    policy.SourcePolicy
-	ABI       compiler.ABIGenerator
+	Policy    gosource.SourcePolicy
+	ABI       capexecution.ABIService
 	Compiler  compiler.ContractCompiler
 	Deployer  deployment.ContractDeployer
 	Contracts contract.ContractReader
@@ -31,6 +35,8 @@ type testDependencies struct {
 	Validator policy.ArtifactValidator
 }
 type testApp struct {
+	kernel    *execution.Kernel
+	simulator capexecution.Simulator
 	*App
 	deps    testDependencies
 	options testOptions
@@ -49,15 +55,15 @@ func composeTestApp(o testOptions, d testDependencies) (*testApp, error) {
 	if err != nil {
 		return nil, err
 	}
-	q, err := query.New(struct{}{}, query.Deps{Policy: d.Policy, ABI: d.ABI, Contracts: k, Validator: d.Validator, Estimator: d.Estimator, Simulator: e})
+	q, err := estimator.New(struct{}{}, estimator.Deps{Contracts: k, Estimator: d.Estimator, Simulator: e})
 	if err != nil {
 		return nil, err
 	}
-	app, err := NewApp(struct{}{}, AppDeps{Compiler: d.Compiler, Deployer: d.Deployer, Contracts: k, Executor: e, Kernel: k, ABI: q, Estimation: q, Simulation: e})
+	app, err := NewApp(struct{}{}, AppDeps{Compiler: d.Compiler, Deployer: d.Deployer, Contracts: k, Executor: e, ABI: d.ABI, Estimation: q})
 	if err != nil {
 		return nil, err
 	}
-	return &testApp{app, d, o}, nil
+	return &testApp{k, e, app, d, o}, nil
 }
 
 type testBindings struct{}

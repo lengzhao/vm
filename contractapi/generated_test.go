@@ -5,7 +5,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/lengzhao/vm/plugins/contractruntime"
+	"github.com/lengzhao/vm/contractruntime"
 )
 
 func TestSDKMatchesStandaloneBuild(t *testing.T) {

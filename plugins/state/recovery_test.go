@@ -99,7 +99,7 @@ func TestBatchReceiptAtomicStateAndIdentityReopen(t *testing.T) {
 	}
 	prefix[0].Result.Data[0] = '!'
 	b.Close()
-	s.Stop(ctx)
+	s.Close(ctx)
 	s = openBolt(t, path)
 	b = acquire(t, s, "b", 3)
 	prefix, e = b.Prefix(ctx)
@@ -130,7 +130,7 @@ func TestIncompleteBatchFencesWritersAcrossRestart(t *testing.T) {
 	s := openBolt(t, path)
 	b := acquire(t, s, "pending", 1)
 	b.Close()
-	s.Stop(ctx)
+	s.Close(ctx)
 	s = openBolt(t, path)
 	limited, cancel := context.WithTimeout(ctx, 50*time.Millisecond)
 	defer cancel()
@@ -173,7 +173,7 @@ func TestBatchReceiptUncertainCommitReopensWithoutDuplicates(t *testing.T) {
 				t.Fatal(e)
 			}
 			b.Close()
-			s.Stop(ctx)
+			s.Close(ctx)
 			s = openBolt(t, path)
 			b = acquire(t, s, "fault", 1)
 			prefix, e := b.Prefix(ctx)
@@ -240,7 +240,7 @@ func TestRecoverableBatchAbruptExitRestoresFenceAndPrefix(t *testing.T) {
 		if e != nil {
 			panic(e)
 		}
-		if e = s.Start(context.Background()); e != nil {
+		if e = s.Prepare(context.Background()); e != nil {
 			panic(e)
 		}
 		b, e := s.AcquireBatch(context.Background(), batchIdentity("crash", 2))
@@ -311,10 +311,10 @@ func TestBatchReceiptBudgetCanBeRaisedForRecovery(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	if e = s.Start(ctx); e != nil {
+	if e = s.Prepare(ctx); e != nil {
 		t.Fatal(e)
 	}
-	defer s.Stop(ctx)
+	defer s.Close(ctx)
 	b := acquire(t, s, "budget", 2)
 	r := capbatch.BatchReceipt{Index: 0, Result: &capexecution.ExecuteResult{Data: make([]byte, 2<<20)}}
 	if e = b.Finalize(ctx, sessionSnap(t, b), r); e != nil {
@@ -325,15 +325,15 @@ func TestBatchReceiptBudgetCanBeRaisedForRecovery(t *testing.T) {
 		t.Fatal("budget ignored")
 	}
 	b.Close()
-	s.Stop(ctx)
+	s.Close(ctx)
 	s, e = NewBoltStore(BoltOptions{Path: path, MaxBatchReceiptMB: 8})
 	if e != nil {
 		t.Fatal(e)
 	}
-	if e = s.Start(ctx); e != nil {
+	if e = s.Prepare(ctx); e != nil {
 		t.Fatal(e)
 	}
-	defer s.Stop(ctx)
+	defer s.Close(ctx)
 	b = acquire(t, s, "budget", 2)
 	prefix, e := b.Prefix(ctx)
 	if e != nil || len(prefix) != 1 {

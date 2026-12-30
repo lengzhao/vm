@@ -16,10 +16,7 @@ type RecoverableConfig struct {
 type RecoverableDeps struct {
 	State     capbatch.RecoverableBatchStore   `json:"state"`
 	Executor  capexecution.TransactionExecutor `json:"executor"`
-	Contracts capcontract.ContractReader       `json:"contracts"`
+	Contracts capcontract.ContractResolver     `json:"contracts"`
 }
 
-func NewRecoverable(c RecoverableConfig, d RecoverableDeps) (capbatch.RecoverableBatchExecutor, error) {
-	return NewRecovery(RecoverableOptions{Workers: c.Workers, MaxBatch: c.MaxBatch, ExecutionID: c.ExecutionID}, RecoveryDependencies{State: d.State, Executor: d.Executor, Contracts: d.Contracts})
-}
 func init() { pluginkit.Register("batch/recoverable", NewRecoverable) }

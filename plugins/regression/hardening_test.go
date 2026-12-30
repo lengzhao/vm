@@ -1,11 +1,6 @@
 package regression
 
 import (
-	binary "github.com/lengzhao/binary"
-	capdeployment "github.com/lengzhao/vm/cap/deployment"
-	capexecution "github.com/lengzhao/vm/cap/execution"
-	"github.com/lengzhao/vm/plugins/policy"
-
 	"context"
 	"encoding/json"
 	"fmt"
@@ -15,6 +10,13 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/lengzhao/vm/gosource"
+	"github.com/lengzhao/vm/plugins/gopolicy"
+
+	binary "github.com/lengzhao/binary"
+	capdeployment "github.com/lengzhao/vm/cap/deployment"
+	capexecution "github.com/lengzhao/vm/cap/execution"
 )
 
 func TestContractRuntimeSymbolsRejected(t *testing.T) {
@@ -28,12 +30,12 @@ func TestContractRuntimeSymbolsRejected(t *testing.T) {
 	}
 	for _, src := range cases {
 		t.Run(src, func(t *testing.T) {
-			if err := NewSecurityReviewer().Review("package main;" + src); err == nil {
+			if err := strictSource().Review(gosource.NewSource("package main;" + src)); err == nil {
 				t.Fatal("runtime bypass accepted")
 			}
 		})
 	}
-	if err := NewSecurityReviewer().Review(`package main; import api "github.com/lengzhao/vm/contractapi"; func F() uint64{return api.BlockHeight()}`); err != nil {
+	if err := strictSource().Review(gosource.NewSource(`package main; import api "github.com/lengzhao/vm/contractapi"; func F() uint64{return api.BlockHeight()}`)); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -291,8 +293,8 @@ func TestGasChargesFunctionLiterals(t *testing.T) {
 	}
 }
 func TestRuntimeBoundaryCannotBeDisabled(t *testing.T) {
-	runtimePolicy, _ := policy.NewSource(policy.Options{}, nil)
-	if err := runtimePolicy.Review(`package main;import api "github.com/lengzhao/vm/contractapi";func F(){api.ResetGas()}`); err == nil {
+	runtimePolicy, _ := gopolicy.NewSource(gopolicy.Options{})
+	if err := runtimePolicy.Review(gosource.NewSource(`package main;import api "github.com/lengzhao/vm/contractapi";func F(){api.ResetGas()}`)); err == nil {
 		t.Fatal("runtime boundary disabled")
 	}
 }
@@ -358,7 +360,7 @@ import api "github.com/lengzhao/vm/contractapi"
 
 func F() int64 { api.BlockHeight(); api := struct{ Value int64 }{1}; return api.Value }
 `
-	if err := NewSecurityReviewer().Review(code); err != nil {
+	if err := strictSource().Review(gosource.NewSource(code)); err != nil {
 		t.Fatalf("local shadow rejected: %v", err)
 	}
 }

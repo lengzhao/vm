@@ -73,7 +73,7 @@ Deploy 同时落盘 `gas_profile.json`，供静态 `EstimateGas` 使用。
 
 ## 5. 实现细节
 
-### 5.1 编译器拥有的计数器（`plugins/contractruntime`）
+### 5.1 编译器拥有的计数器（`contractruntime`）
 
 ```go
 // 仅编译生成入口导入；contractapi 不暴露以下控制能力。

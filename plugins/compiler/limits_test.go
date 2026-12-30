@@ -3,7 +3,7 @@ package compiler
 import (
 	"context"
 	"errors"
-	builderplugin "github.com/lengzhao/vm/plugins/builder"
+	"go/ast"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -11,26 +11,28 @@ import (
 	"testing"
 	"time"
 
-	"github.com/lengzhao/vm/abi"
+	capgas "github.com/lengzhao/vm/cap/gas"
+	"github.com/lengzhao/vm/gosource"
+	builderplugin "github.com/lengzhao/vm/plugins/builder"
 )
 
 type inspectingPolicy struct{ review func(string) error }
 
-func (p inspectingPolicy) ID() string            { return "limits-test" }
-func (p inspectingPolicy) Review(s string) error { return p.review(s) }
+func (p inspectingPolicy) ID() string                      { return "limits-test" }
+func (p inspectingPolicy) Review(s *gosource.Source) error { return p.review(s.Text()) }
 
-type inspectingABI struct{ called *bool }
+type inspectingProfiler struct{ called *bool }
 
-func (a inspectingABI) Generate(string) (*abi.ABI, error) {
-	*a.called = true
-	return &abi.ABI{Version: abi.SchemaVersion}, nil
+func (p inspectingProfiler) BuildProfile(*ast.File) (*capgas.GasProfile, error) {
+	*p.called = true
+	return nil, nil
 }
 
 func TestCompileRejectsLargeSourceBeforePolicy(t *testing.T) {
 	called := false
 	c, err := newTestCompiler(t, Options{OutputDir: t.TempDir()}, testDependencies{
-		Policy: inspectingPolicy{func(string) error { called = true; return errors.New("policy called") }},
-		ABI:    testABI{}, Injector: testInjector{}, Profiler: testProfiler{},
+		Policy:   inspectingPolicy{func(string) error { called = true; return errors.New("policy called") }},
+		Profiler: testProfiler{},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -47,7 +49,7 @@ func TestCompileBoundsToolDiagnostics(t *testing.T) {
 	if err := os.WriteFile(tool, []byte(script), 0755); err != nil {
 		t.Fatal(err)
 	}
-	c, err := newTestCompiler(t, Options{OutputDir: t.TempDir()}, testDependencies{Builder: builderplugin.NewBackend(builderplugin.Options{GoBinary: tool}), Policy: testPolicy{}, ABI: testABI{}, Injector: testInjector{}, Profiler: testProfiler{}})
+	c, err := newTestCompiler(t, Options{OutputDir: t.TempDir()}, testDependencies{Builder: builderplugin.NewBackend(builderplugin.Options{GoBinary: tool}), Policy: testPolicy{}, Profiler: testProfiler{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -61,7 +63,7 @@ func TestCompileBoundsToolDiagnostics(t *testing.T) {
 }
 
 func TestCompileSourceLimitOptions(t *testing.T) {
-	deps := testDependencies{Policy: testPolicy{}, ABI: testABI{}, Injector: testInjector{}, Profiler: testProfiler{}}
+	deps := testDependencies{Policy: testPolicy{}, Profiler: testProfiler{}}
 	if _, err := newTestCompiler(t, Options{MaxSourceBytes: -1}, deps); err == nil {
 		t.Fatal("negative limit accepted")
 	}
@@ -86,14 +88,14 @@ func TestCompileSourceLimitOptions(t *testing.T) {
 func TestCompileBudgetIncludesFrontend(t *testing.T) {
 	called := false
 	c, err := newTestCompiler(t, Options{OutputDir: t.TempDir(), BuildTimeout: time.Millisecond}, testDependencies{
-		Policy: inspectingPolicy{func(string) error { time.Sleep(10 * time.Millisecond); return nil }},
-		ABI:    inspectingABI{&called}, Injector: testInjector{}, Profiler: testProfiler{},
+		Policy:   inspectingPolicy{func(string) error { time.Sleep(10 * time.Millisecond); return nil }},
+		Profiler: inspectingProfiler{&called},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	_, err = c.Compile(context.Background(), "package main")
 	if !errors.Is(err, context.DeadlineExceeded) || called {
-		t.Fatalf("frontend exceeded budget, ABI called=%v: %v", called, err)
+		t.Fatalf("frontend exceeded budget, profile called=%v: %v", called, err)
 	}
 }

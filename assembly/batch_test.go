@@ -3,12 +3,15 @@ package assembly_test
 import (
 	"context"
 	"errors"
-	binary "github.com/lengzhao/binary"
+	"io"
 	"os"
 	"reflect"
 	"strconv"
 	"strings"
 	"testing"
+
+	binary "github.com/lengzhao/binary"
+	capapp "github.com/lengzhao/vm/cap/app"
 
 	"github.com/lengzhao/pluginkit"
 	"github.com/lengzhao/pluginkit/build"
@@ -27,9 +30,9 @@ import (
 func parallelConfig(t *testing.T, workers int) assembly.Config {
 	cfg := assembly.DefaultConfig(assembly.Options{ContractStorageDir: t.TempDir(), EnableSecurityChecks: true, RequireDeterminism: true, EnableGasMetering: true, MaxGasLimit: 1000000})
 	cfg.Plugins["state"] = map[string]any{"use": "state/mvcc"}
-	cfg.Plugins["batch"] = map[string]any{"use": "batch/ordered", "config": map[string]any{"workers": workers}, "deps": map[string]any{"state": "state", "executor": "vm"}}
-	cfg.Plugins["app"] = map[string]any{"use": "app/batched", "deps": map[string]any{"app": "vm", "batch": "batch"}}
-	cfg.Root = "app"
+	cfg.Plugins["batch"] = map[string]any{"use": "batch/ordered", "config": map[string]any{"workers": workers}, "deps": map[string]any{"state": "state", "executor": "kernel"}}
+	cfg.Root = ""
+	cfg.Roots = []string{"vm", "batch"}
 	return cfg
 }
 
@@ -106,17 +109,17 @@ func TestParallelMatchesRealSerialExecution(t *testing.T) {
 	for _, workers := range []int{0, 1, 2, 4} {
 		t.Run(strconv.Itoa(workers), func(t *testing.T) {
 			ctx := context.Background()
-			rt, err := assembly.Build(ctx, parallelConfig(t, max(workers, 1)))
+			rt, err := openGraph[capbatch.BatchExecutor](ctx, parallelConfig(t, max(workers, 1)))
 			if err != nil {
 				t.Fatal(err)
 			}
 			defer rt.Stop(ctx)
-			c, err := rt.App().Compile(ctx, batchContract)
+			c, err := rt.VM.Compile(ctx, batchContract)
 			if err != nil {
 				t.Fatal(err)
 			}
 			deploy := func(n uint64) string {
-				a, e := rt.App().Deploy(ctx, capdeployment.DeploymentRequest{Artifact: c, Input: capdeployment.DeploymentInput{ChainID: "batch", Sender: "test", Nonce: n}})
+				a, e := rt.VM.Deploy(ctx, capdeployment.DeploymentRequest{Artifact: c, Input: capdeployment.DeploymentInput{ChainID: "batch", Sender: "test", Nonce: n}})
 				if e != nil {
 					t.Fatal(e)
 				}
@@ -128,12 +131,12 @@ func TestParallelMatchesRealSerialExecution(t *testing.T) {
 			var items []capbatch.BatchItemResult
 			if workers == 0 {
 				for _, req := range requests {
-					r, e := rt.App().Execute(ctx, req)
+					r, e := rt.VM.Execute(ctx, req)
 					items = append(items, capbatch.BatchItemResult{Result: r, Err: e})
 				}
 			} else {
-				batch, ok := rt.App().(capbatch.BatchExecutor)
-				if !ok {
+				batch := rt.Batch
+				if batch == nil {
 					t.Fatal("batch capability missing")
 				}
 				items, err = batch.ExecuteBatch(ctx, requests)
@@ -144,7 +147,7 @@ func TestParallelMatchesRealSerialExecution(t *testing.T) {
 			got := normalize(t, items)
 			var final []string
 			for _, addr := range []string{a, b} {
-				r, e := rt.App().Execute(ctx, capexecution.ExecutionRequest{Address: addr, Function: "Read"})
+				r, e := rt.VM.Execute(ctx, capexecution.ExecutionRequest{Address: addr, Function: "Read"})
 				if e != nil {
 					t.Fatal(e)
 				}
@@ -169,7 +172,7 @@ func TestBatchGraphRequiresOnlyNarrowCapabilities(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := build.GetByID[capexecution.TransactionExecutor](result, "vm"); !ok {
+	if _, ok := build.GetByID[capexecution.TransactionExecutor](result, "kernel"); !ok {
 		t.Fatal("missing transaction executor")
 	}
 	if _, ok := build.GetByID[capstate.SnapshotStore](result, "state"); !ok {
@@ -189,12 +192,12 @@ func TestParallelPreset(t *testing.T) {
 		t.Fatal(err)
 	}
 	data = []byte(strings.ReplaceAll(string(data), "./contracts", t.TempDir()))
-	rt, err := assembly.Load(context.Background(), strings.NewReader(string(data)))
+	rt, err := loadGraph[capbatch.BatchExecutor](context.Background(), strings.NewReader(string(data)))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer rt.Stop(context.Background())
-	if _, ok := rt.App().(capbatch.BatchExecutor); !ok {
+	if rt.Batch == nil {
 		t.Fatal("preset lacks batch executor")
 	}
 }
@@ -227,4 +230,23 @@ func TestBatchAcceptsMinimalCustomPlugins(t *testing.T) {
 		encoded(t, int64(1)) {
 		t.Fatal(result, err)
 	}
+}
+
+type graphServices[B any] struct {
+	VM           capapp.App `json:"vm"`
+	Batch        B          `json:"batch"`
+	Dependencies []any      `json:"dependencies"`
+}
+type boundGraph[B any] struct {
+	graphServices[B]
+	*assembly.Lifecycle
+}
+
+func openGraph[B any](ctx context.Context, cfg assembly.Config) (boundGraph[B], error) {
+	services, life, err := assembly.BuildServices[graphServices[B]](ctx, cfg)
+	return boundGraph[B]{services, life}, err
+}
+func loadGraph[B any](ctx context.Context, r io.Reader) (boundGraph[B], error) {
+	services, life, err := assembly.LoadInto[graphServices[B]](ctx, r)
+	return boundGraph[B]{services, life}, err
 }

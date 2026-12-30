@@ -4,7 +4,7 @@
 result, err := contractapi.Call(targetAddress, "Read")
 ```
 
-`Call(address, function, args...) ([]byte, error)` 返回子调用业务结果的 binary 字节。CallAs[T] 在执行前检查参数和期望返回布局，公开参数使用 ABI v2 的有界类型规则。合约不能指定子调用 Sender、区块上下文、Gas 上限或事务。
+`Call(address, function, args...) ([]byte, error)` 返回子调用业务结果的 binary 字节。CallAs[T] 在执行前检查参数和期望返回布局，公开参数使用 ABI v3 的有界类型规则。合约不能指定子调用 Sender、区块上下文、Gas 上限或事务。
 
 ## 一份临时 store，一次发布
 
@@ -42,4 +42,4 @@ Call 在发请求前扣固定 12 Gas，加上实际编解码费用，并报告�
 
 未知字段/版本、缺失 Gas、无效类型或 payload、无权限上下文字段和少报消耗均拒绝。子调用错误保留原始 code/cause；CallAs 的本地解码失败同样锁存，不能提交子树写入。
 
-当前规则：ABI v2、协议 v4、Gas profile v2、contract-runtime-v5-binary-codec、go-gas-v5-binary-codec、go-compiler-v5-binary-codec、go-development-v6-stateless / go-deterministic-v6-stateless。源码快照进入缓存和清单摘要；旧产物需要重新编译部署。
+当前规则：ABI v3、协议 v4、Gas profile v2、contract-runtime-v5-binary-codec、go-gas-v5-binary-codec、go-compiler-v5-binary-codec、go-development-v6-stateless / go-deterministic-v6-stateless。源码快照进入缓存和清单摘要；旧产物需要重新编译部署。
