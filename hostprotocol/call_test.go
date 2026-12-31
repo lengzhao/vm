@@ -29,10 +29,10 @@ func (p *crossProbe) Call(_ context.Context, req capcall.CrossCallRequest) (*cap
 func TestCrossRPCRejectsInvalidFramesBeforeDispatch(t *testing.T) {
 	for _, frame := range []string{
 		`{"version":2,"type":"call","address":"child","function":"F","args":[],"gas":20}`,
-		`{"version":4,"type":"call","address":"child","function":"F","args":[],"gas":19}`,
-		`{"version":4,"type":"call","address":"child","function":"F","args":[]}`,
-		`{"version":4,"type":"call","address":"child","function":"F","args":null,"gas":20}`,
-		`{"version":4,"type":"call","address":"child","function":"F","args":[],"gas":20,"sender":"spoof"}`,
+		`{"version":5,"type":"call","address":"child","function":"F","args":[],"gas":19}`,
+		`{"version":5,"type":"call","address":"child","function":"F","args":[]}`,
+		`{"version":5,"type":"call","address":"child","function":"F","args":null,"gas":20}`,
+		`{"version":5,"type":"call","address":"child","function":"F","args":[],"gas":20,"sender":"spoof"}`,
 	} {
 		t.Run(frame, func(t *testing.T) {
 			probe := &crossProbe{}
@@ -68,7 +68,7 @@ func TestCrossRPCResultGasErrorsAndReplyBudget(t *testing.T) {
 			if mode == "bad-result" {
 				probe.result.Data = []byte(strings.Repeat("x", capcall.MaxCrossResultBytes+1))
 			}
-			frame := `{"version":4,"type":"call","address":"child","function":"F","args":[{"type":{"kind":"uint64"},"data":"//////////8="}],"gas":20,"events":[{"name":"before","fields":{"n":18446744073709551615}}]}`
+			frame := `{"version":5,"type":"call","address":"child","function":"F","args":[{"type":{"kind":"uint64"},"data":"//////////8="}],"gas":20,"events":[{"name":"before","fields":{"n":18446744073709551615}}]}`
 			err := o.handleCall([]byte(frame))
 			if mode == "success" {
 				if err != nil || o.gasFloor != 31 || probe.request.Args[0].Type.Kind != "uint64" || probe.request.Events[0].Fields["n"].(json.Number).String() != "18446744073709551615" {

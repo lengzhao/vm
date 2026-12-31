@@ -3,7 +3,7 @@ package objects
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/binary"
 	"fmt"
 	"sync"
 	"unicode/utf8"
@@ -14,18 +14,11 @@ import (
 	capstate "github.com/lengzhao/vm/cap/state"
 )
 
-const MaxRecordBytes = 1 << 20
+const MaxObjectBytes = 1 << 20
 const MaxFields = 128
 
 // Reserved keys are unreachable through the default object's UTF-8 field API.
-const keyPrefix = "\xffvm/objects/v1/"
-
-type record struct {
-	Version int               `json:"version"`
-	Owner   caphost.Address   `json:"owner"`
-	Deleted bool              `json:"deleted,omitempty"`
-	Fields  map[string][]byte `json:"fields,omitempty"`
-}
+const keyPrefix = "\xffvm/objects/v2/"
 
 func objectError(message string) error {
 	return &capprotocol.ExecutionError{Code: capobjects.CodeObjectFailure, Message: message}
@@ -108,84 +101,68 @@ func (s *session) Apply(ctx context.Context, c capobjects.ObjectCommand) (out ca
 	if c.Op != "transfer" && c.Owner != "" {
 		return out, objectError("unexpected object owner")
 	}
-	key := capstate.StateKey{Contract: s.scope.Contract, Key: keyPrefix + c.ID}
-	raw, exists, e := s.tx.Get(ctx, key)
+	o := objectKeys{tx: s.tx, contract: s.scope.Contract, prefix: objectPrefix(c.ID)}
+	raw, found, e := o.read(ctx, "M")
 	if e != nil {
 		return out, e
 	}
-	var r record
-	if exists {
-		if len(raw) > MaxRecordBytes {
-			return out, fmt.Errorf("object record too large")
-		}
-		if e = json.Unmarshal(raw, &r); e != nil || r.Version != 1 || !validAddress(r.Owner) || len(r.Fields) > MaxFields {
-			return out, fmt.Errorf("invalid object record")
-		}
-		for k, v := range r.Fields {
-			if !utf8.ValidString(k) || len(k) > caphost.MaxObjectKeyBytes || len(v) > caphost.MaxObjectValueBytes {
-				return out, fmt.Errorf("invalid object fields")
-			}
-		}
-	}
-	if c.Op == "exists" {
-		out.Exists = exists && !r.Deleted
-		return out, s.policy.Authorize(ctx, s.scope, r.Owner, c.Op)
-	}
-	if c.Op == "create" {
-		if exists {
-			return out, objectError("object ID already used")
-		}
-		if !validAddress(s.scope.Sender) {
-			return out, objectError("object creator required")
-		}
-		r = record{Version: 1, Owner: s.scope.Sender, Fields: map[string][]byte{}}
-	} else if !exists || r.Deleted {
-		return out, objectError("object does not exist")
-	}
-	if e = s.policy.Authorize(ctx, s.scope, r.Owner, c.Op); e != nil {
+	owner, live, e := decodeMetadata(raw, found)
+	if e != nil {
 		return out, e
 	}
-	out.Owner = r.Owner
 	switch c.Op {
-	case "get":
-		v, ok := r.Fields[c.Key]
-		out.Value = append([]byte(nil), v...)
-		out.Exists = ok
-		return out, nil
-	case "owner":
-		return out, nil
-	case "set":
-		if r.Fields == nil {
-			r.Fields = map[string][]byte{}
+	case "create":
+		if found {
+			return out, objectError("object ID already used")
 		}
-		r.Fields[c.Key] = append([]byte(nil), c.Value...)
-	case "delete":
-		delete(r.Fields, c.Key)
+		owner = s.scope.Sender
+		if !validAddress(owner) {
+			return out, objectError("object creator required")
+		}
+	case "exists":
+	// Missing IDs and tombstones are queryable.
+	default:
+		if !live {
+			return out, objectError("object does not exist")
+		}
+	}
+	if e = s.policy.Authorize(ctx, s.scope, owner, c.Op); e != nil {
+		return out, e
+	}
+	switch c.Op {
+	case "exists":
+		out.Exists = live
+	case "owner":
+		out.Owner = owner
+	case "create":
+		if e = o.write(ctx, "Q", make([]byte, 24)); e != nil {
+			return out, e
+		}
+		out.Owner = owner
+		return out, o.writeOwner(ctx, owner)
 	case "transfer":
 		if !validAddress(c.Owner) {
 			return out, objectError("new object owner required")
 		}
-		r.Owner = c.Owner
 		out.Owner = c.Owner
+		return out, o.writeOwner(ctx, c.Owner)
 	case "destroy":
-		r.Deleted = true
-		r.Fields = nil
-	}
-	if len(r.Fields) > MaxFields {
-		return out, objectError("object field limit exceeded")
-	}
-	raw, e = json.Marshal(r)
-	if e != nil {
-		return out, e
-	}
-	if len(raw) > MaxRecordBytes {
-		return out, objectError("object record limit exceeded")
-	}
-	if e = s.tx.Set(ctx, key, raw); e != nil {
-		return out, e
+		return out, o.destroy(ctx, c)
+	default:
+		return o.field(ctx, c)
 	}
 	return out, nil
 }
 
 var _ capobjects.ObjectService = (*Service)(nil)
 var _ capobjects.ObjectAuthorizer = OwnerPolicy{}
+
+func decodeMetadata(raw []byte, found bool) (caphost.Address, bool, error) {
+	if !found || len(raw) == 1 && raw[0] == 2 {
+		return "", false, nil
+	}
+	if len(raw) < 3 || raw[0] != 1 || int(binary.BigEndian.Uint16(raw[1:])) != len(raw)-3 || !validAddress(caphost.Address(raw[3:])) {
+		return "", false, fmt.Errorf("invalid object metadata")
+	}
+	return caphost.Address(raw[3:]), true, nil
+}

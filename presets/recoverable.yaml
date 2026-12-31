@@ -8,7 +8,7 @@ roots:
 plugins:
     batch:
         config:
-            executionID: strict-process-gas1m-v3
+            executionID: strict-process-gas1m-v4
             maxBatch: 1024
             workers: 4
         deps:

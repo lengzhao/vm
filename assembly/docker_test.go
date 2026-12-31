@@ -183,9 +183,9 @@ case "$1" in
 create) exit 0;;
 start)
 read request
-echo '{"version":4,"type":"object","op":"set","key":"x","value":"eQ==","gas":20}'
+echo '{"version":5,"type":"object","op":"set","key":"x","value":"eQ==","gas":20}'
 read reply
-echo '{"version":4,"ok":true,"gas":20,"result":{"type":{"kind":"int64"},"data":"BwAAAAAAAAA="},"events":[{"name":"changed"}]}'
+echo '{"version":5,"ok":true,"gas":20,"result":{"type":{"kind":"int64"},"data":"BwAAAAAAAAA="},"events":[{"name":"changed"}]}'
 ;;
 rm) echo 'cleanup unavailable' >&2; exit 1;;
 esac

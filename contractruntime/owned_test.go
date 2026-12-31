@@ -11,7 +11,7 @@ import (
 func TestOwnedObjectWireAndGas(t *testing.T) {
 	initGas(0)
 	var wire bytes.Buffer
-	replies := strings.Repeat("{\"version\":4,\"ok\":true,\"exists\":false,\"value\":null,\"owner\":\"alice\"}\n", 5)
+	replies := strings.Repeat("{\"version\":5,\"ok\":true,\"exists\":false,\"value\":null,\"owner\":\"alice\",\"extraGas\":0}\n", 5)
 	initObjectIO(strings.NewReader(replies), &wire)
 	o, e := CreateObject("x")
 	if e != nil {
@@ -36,7 +36,7 @@ func TestOwnedObjectWireAndGas(t *testing.T) {
 			t.Fatal(r, e)
 		}
 	}
-	if usedGas() != protocol.GasObjectCreate+protocol.GasObjectSet+protocol.GasObjectGet+protocol.GasObjectTransfer+protocol.GasObjectDestroy {
+	if usedGas() != 58 {
 		t.Fatal(usedGas())
 	}
 }
@@ -44,7 +44,7 @@ func TestOwnedObjectWireAndGas(t *testing.T) {
 func TestOwnedIDEncodingAndDefaultSeparation(t *testing.T) {
 	initGas(0)
 	var wire bytes.Buffer
-	initObjectIO(strings.NewReader(`{"version":4,"ok":true,"exists":false,"value":null,"owner":"alice"}`+"\n"), &wire)
+	initObjectIO(strings.NewReader(`{"version":5,"ok":true,"exists":false,"value":null,"owner":"alice","extraGas":0}`+"\n"), &wire)
 	o := OpenObject("")
 	if _, e := CreateObject(""); e == nil || o.Transfer("bob") == nil || o.Destroy() == nil || wire.Len() != 0 || usedGas() != 0 {
 		t.Fatal("default object lifecycle must be fixed")
@@ -61,7 +61,7 @@ func TestInvalidHandlesCannotAccessDefaultObject(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			initGas(0)
 			var wire bytes.Buffer
-			initObjectIO(strings.NewReader(`{"version":4,"ok":false,"exists":false,"error":"rejected"}`+"\n"), &wire)
+			initObjectIO(strings.NewReader(`{"version":5,"ok":false,"exists":false,"error":"rejected"}`+"\n"), &wire)
 			var o Object
 			if tc.name != "zero" {
 				var err error
@@ -71,7 +71,7 @@ func TestInvalidHandlesCannotAccessDefaultObject(t *testing.T) {
 				}
 			}
 			wire.Reset()
-			initObjectIO(strings.NewReader(strings.Repeat(`{"version":4,"ok":true,"exists":true}`+"\n", 7)), &wire)
+			initObjectIO(strings.NewReader(strings.Repeat(`{"version":5,"ok":true,"exists":true}`+"\n", 7)), &wire)
 			before := usedGas()
 			_, _, getErr := o.Get("k")
 			_, ownerErr := o.Owner()

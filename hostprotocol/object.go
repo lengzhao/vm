@@ -84,21 +84,8 @@ func (o *objectOutput) handle(line []byte) error {
 	if req.Version != capprotocol.ProtocolVersion || req.Gas == nil || o.calls > caphost.MaxObjectCalls || !utf8.ValidString(req.Key) || len(req.Key) > caphost.MaxObjectKeyBytes || len(req.Value) > caphost.MaxObjectValueBytes {
 		return reject(capprotocol.CodeInvalidResponse, fmt.Errorf("invalid object request or resource limit"))
 	}
-	var cost uint64
-	switch req.Op {
-	case "create":
-		cost = capprotocol.GasObjectCreate
-	case "transfer":
-		cost = capprotocol.GasObjectTransfer
-	case "destroy":
-		cost = capprotocol.GasObjectDestroy
-	case "owner", "get", "exists":
-		cost = capprotocol.GasObjectGet
-	case "set":
-		cost = capprotocol.GasObjectSet
-	case "delete":
-		cost = capprotocol.GasObjectDelete
-	default:
+	cost, known := capprotocol.ObjectRequestGas(req.Op, req.Key, req.Value)
+	if !known {
 		return reject(capprotocol.CodeInvalidResponse, fmt.Errorf("unknown object operation"))
 	}
 	if req.Op != "set" && len(req.Value) > 0 {
@@ -120,7 +107,30 @@ func (o *objectOutput) handle(line []byte) error {
 		o.cancel()
 		return err
 	}
-	r, err := objects.Apply(o.ctx, capobjects.ObjectCommand{ID: req.ID, Op: req.Op, Key: req.Key, Value: req.Value, Owner: caphost.Address(req.Owner)})
+	// Reserve the state-dependent fee before the plugin performs the work.
+	// Only this request owns the callback. Never expose the frame meter.
+	remaining := ^uint64(0) - o.gasFloor
+	if o.gasLimit > 0 {
+		remaining = o.gasLimit - o.gasFloor
+	}
+	var extra uint64
+	var gasErr error
+	charge := func(amount uint64) error {
+		if gasErr != nil {
+			return gasErr
+		}
+		if amount > remaining-extra {
+			gasErr = fmt.Errorf("object surcharge exceeds gas budget")
+			return gasErr
+		}
+		extra += amount
+		return nil
+	}
+	r, err := objects.Apply(o.ctx, capobjects.ObjectCommand{ChargeExtra: charge, ID: req.ID, Op: req.Op, Key: req.Key, Value: req.Value, Owner: caphost.Address(req.Owner)})
+	if gasErr != nil {
+		return reject(capprotocol.CodeGasLimitExceeded, gasErr)
+	}
+	o.gasFloor += extra
 	value, exists, owner := r.Value, r.Exists, r.Owner
 	if err != nil {
 		if failure, ok := err.(*capprotocol.ExecutionError); ok && (failure.Code == capobjects.CodeObjectFailure || failure.Code == capprotocol.CodeInvalidResponse) {
@@ -136,8 +146,11 @@ func (o *objectOutput) handle(line []byte) error {
 		o.cancel()
 		return err
 	}
+	if !capprotocol.ValidObjectExtra(req.Op, req.ID, value, extra) {
+		return reject(caphost.CodeStateFailure, fmt.Errorf("inconsistent object surcharge"))
+	}
 	ok = true
-	payload, err := json.Marshal(capprotocol.ObjectResponse{Owner: string(owner), Version: capprotocol.ProtocolVersion, OK: &ok, Exists: &exists, Value: value})
+	payload, err := json.Marshal(capprotocol.ObjectResponse{ExtraGas: &extra, Owner: string(owner), Version: capprotocol.ProtocolVersion, OK: &ok, Exists: &exists, Value: value})
 	if err != nil {
 		return reject(caphost.CodeStateFailure, err)
 	}

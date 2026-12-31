@@ -200,7 +200,7 @@ func TestObjectLimitsCloseAndCorruption(t *testing.T) {
 	t.Run("corruption", func(t *testing.T) {
 		tx, _ := state.NewMVCCStore().Begin(ctx)
 		defer tx.Rollback()
-		tx.Set(ctx, capstate.StateKey{Contract: "a", Key: keyPrefix + "x"}, []byte(`{"version":99}`))
+		tx.Set(ctx, capstate.StateKey{Contract: "a", Key: objectPrefix("x") + "M"}, []byte(`{"version":99}`))
 		s := svc.Bind(tx, scope)
 		_, e := s.Apply(ctx, capobjects.ObjectCommand{ID: "x", Op: "get"})
 		var business *capprotocol.ExecutionError
@@ -237,7 +237,7 @@ func TestFrameSessionExistsFailure(t *testing.T) {
 		t.Fatal(r, err)
 	}
 	frame.Close()
-	if err := tx.Set(ctx, capstate.StateKey{Contract: "a", Key: keyPrefix + "x"}, []byte("malformed")); err != nil {
+	if err := tx.Set(ctx, capstate.StateKey{Contract: "a", Key: objectPrefix("x") + "M"}, []byte("malformed")); err != nil {
 		t.Fatal(err)
 	}
 	frame = defaultobject.Bind(tx, scope.Contract, svc.Bind(tx, scope))

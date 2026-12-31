@@ -67,5 +67,4 @@ func (s *stateTable[V]) apply(check func() error, writes map[capstate.StateKey]c
 	return &next, nil
 }
 
-func stateValue(w capstate.StateWrite) ([]byte, bool)    { return w.Value, !w.Deleted }
-func stateVersion(capstate.StateWrite) (*revision, bool) { return &revision{}, true }
+func stateValue(w capstate.StateWrite) ([]byte, bool) { return w.Value, !w.Deleted }

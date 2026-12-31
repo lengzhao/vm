@@ -11,7 +11,7 @@
 - `build.toolchain`：实际 Go 版本、Go 可执行文件 SHA-256、GOOS/GOARCH、CGO 开关及实际构建参数；Docker 编译额外记录可选 `container_image` 镜像 ID，并纳入缓存与摘要。
 - `build.toolchain.builder_id`：必填、版本化的构建 recipe 身份，必须提供并纳入缓存；缺失时拒绝，不接受历史字段缺省。
 - `build.source_sha256`：原始源码字节摘要；`injected_sha256` 和 `entry_sha256` 是实际插桩源码及生成入口摘要。
-- `build.runtime_version` / `gas_version`：当前为 `contract-runtime-v4-host-api` / `go-gas-v4-host-api`；`runtime_sha256` 绑定内嵌的 contractapi、Object、Call、Gas 与协议源码。
+- `build.runtime_version` / `gas_version`：当前为 `contract-runtime-v6-object-storage` / `go-gas-v6-object-storage`；`runtime_sha256` 绑定内嵌的 contractapi、Object、Call、Gas 与协议源码。
 - `binary_sha256`：完整可执行文件摘要。
 - `abi_sha256` / `gas_profile_sha256`：ABI、GasProfile 的规范 JSON 摘要；没有画像时摘要输入为 JSON `null`。
 - `metadata_sha256`：以下对象的规范 JSON 摘要，字段顺序依次为 `source_hash`、`source_policy`、`guarantees`、`protocol_version`，值来自 Artifact。

@@ -1,6 +1,6 @@
-# ABI v3 与调用协议 v4
+# ABI v3 与调用协议 v5
 
-当前只支持 ABI v3、协议 v4。旧产物需要重新编译部署，不自动探测或兼容 JSON 业务结果。
+当前只支持 ABI v3、协议 v5。旧产物需要重新编译部署，不自动探测或兼容 JSON 业务结果。
 
 ## 业务类型
 
@@ -17,13 +17,13 @@
 JSON 只作传输外壳，每个参数和结果是 `{type, data}`：type 为递归布局，data 为 binary 字节的标准 base64。主机 Go API 的 Args 接受具体类型，例如 `int64(10)`，不能用默认 int、json.Number 或 float64 代替。
 
 ```json
-{"version":4,"function":"Add","args":[{"type":{"kind":"int64"},"data":"CgAAAAAAAAA="},{"type":{"kind":"int64"},"data":"FAAAAAAAAAA="}]}
+{"version":5,"function":"Add","args":[{"type":{"kind":"int64"},"data":"CgAAAAAAAAA="},{"type":{"kind":"int64"},"data":"FAAAAAAAAAA="}]}
 ```
 
 成功响应示例（gas 由实际执行决定）：
 
 ```json
-{"version":4,"ok":true,"result":{"type":{"kind":"int64"},"data":"HgAAAAAAAAA="},"gas":820}
+{"version":5,"ok":true,"result":{"type":{"kind":"int64"},"data":"HgAAAAAAAAA="},"gas":820}
 ```
 
 协议仍要求单条请求/响应、明确版本、ok 和 gas；未知字段、非法状态、截断或尾随数据均拒绝。输入和每个输出流最多 1 MiB。宿主在执行前对照目标 ABI 检查参数布局；CallAs 另外检查期望返回布局。Runner 返回的数据也会再次与 ABI 和 payload 规范校验。
@@ -41,3 +41,10 @@ JSON 只作传输外壳，每个参数和结果是 `{type, data}`：type 为递�
 其他稳定分类包括 INVALID_REQUEST、INVALID_ARGUMENTS、UNKNOWN_FUNCTION、CONTRACT_ERROR、CONTRACT_PANIC、GAS_LIMIT_EXCEEDED、UNSUPPORTED_VERSION、INVALID_RESULT、INVALID_RESPONSE、PROCESS_FAILURE、CALL_FAILURE、CALL_DEPTH_EXCEEDED、REENTRANCY、STATE_FAILURE、STATE_CONFLICT 等。通过 errors.As 检查 ExecutionError.Code，不以诊断文字分支。
 
 SDK 用法见 [确定性编解码](binary_codec.md)，调用树规则见 [跨合约调用](cross_contract.md)。
+
+
+## 对象回复
+
+协议 v5 的成功 ObjectResponse 必须包含 uint64 类型的 `extraGas`，零值也要传输。它只表示本次状态附加费。ObjectRequest.gas 仍是已含请求费的累计 Gas。跨合约回复的 gas 仍表示整个子树费用。[费用表](gas_metering.md#object-v2)。
+
+Object 请求进入宿主交互阶段后，运行时锁存首次失败。传输中断、宿主拒绝、回复格式错误及缺失或非法的 `extraGas` 都会使当前调用失败。即使合约忽略返回错误，后续 Object 操作也返回已锁存的错误，入口不能成功提交。发送前的本地参数校验错误仍可由合约处理。

@@ -39,8 +39,11 @@ func BuildGasProfile(source string) (*capgas.GasProfile, error) {
 	return (&Profiler{}).BuildProfile(file)
 }
 func (*Profiler) BuildProfile(file *ast.File) (*capgas.GasProfile, error) {
-	pkgFuncs := packageFuncNames(file)
+	if file.Scope == nil {
+		return nil, fmt.Errorf("gas profile requires resolved Go identifiers")
+	}
 	apiPkg := contractapiImportName(file)
+	dynamic := dynamicFunctions(file, apiPkg)
 
 	profile := &capgas.GasProfile{
 		Version:   2,
@@ -53,9 +56,9 @@ func (*Profiler) BuildProfile(file *ast.File) (*capgas.GasProfile, error) {
 		if !ok || fn.Recv != nil || fn.Body == nil || !fn.Name.IsExported() {
 			continue
 		}
-		fp := scanFunction(fn, pkgFuncs, apiPkg)
+		fp := scanFunction(fn, apiPkg)
 		fp.CodecGas, fp.RequiresDryRun = signatureCodecGas(fn)
-		fp.RequiresDryRun = fp.RequiresDryRun || usesDynamicCodec(file, apiPkg)
+		fp.RequiresDryRun = fp.RequiresDryRun || dynamic[fn]
 		profile.Functions[fn.Name.Name] = fp
 	}
 	return profile, nil
@@ -74,7 +77,7 @@ func EstimateFromProfile(p *capgas.GasProfile, function string, loopBound uint64
 		return 0, nil, fmt.Errorf("function %q not found in gas profile", function)
 	}
 	if fp.RequiresDryRun {
-		return 0, nil, fmt.Errorf("binary codec costs require dry_run estimation")
+		return 0, nil, fmt.Errorf("dynamic codec or object costs require dry_run estimation")
 	}
 	if loopBound == 0 {
 		loopBound = 1000
@@ -103,16 +106,12 @@ func EstimateFromProfile(p *capgas.GasProfile, function string, loopBound uint64
 	return entry + funcs + loops + api + fp.CodecGas, breakdown, nil
 }
 
-func packageFuncNames(file *ast.File) map[string]bool {
-	names := make(map[string]bool)
-	for _, decl := range file.Decls {
-		fn, ok := decl.(*ast.FuncDecl)
-		if !ok || fn.Recv != nil || fn.Name == nil {
-			continue
-		}
-		names[fn.Name.Name] = true
+func functionBinding(id *ast.Ident) *ast.FuncDecl {
+	if id.Obj == nil || id.Obj.Kind != ast.Fun {
+		return nil
 	}
-	return names
+	fn, _ := id.Obj.Decl.(*ast.FuncDecl)
+	return fn
 }
 
 func contractapiImportName(file *ast.File) string {
@@ -132,7 +131,7 @@ func contractapiImportName(file *ast.File) string {
 	return ""
 }
 
-func scanFunction(fn *ast.FuncDecl, pkgFuncs map[string]bool, apiPkg string) capgas.FunctionGasProfile {
+func scanFunction(fn *ast.FuncDecl, apiPkg string) capgas.FunctionGasProfile {
 	called := make(map[string]bool)
 	apiCalls := make(map[string]int)
 	loopSites := 0
@@ -142,7 +141,7 @@ func scanFunction(fn *ast.FuncDecl, pkgFuncs map[string]bool, apiPkg string) cap
 		case *ast.ForStmt, *ast.RangeStmt:
 			loopSites++
 		case *ast.CallExpr:
-			collectDirectCall(x, fn.Name.Name, pkgFuncs, apiPkg, called, apiCalls)
+			collectDirectCall(x, fn.Name.Name, apiPkg, called, apiCalls)
 		}
 		return true
 	})
@@ -158,7 +157,7 @@ func scanFunction(fn *ast.FuncDecl, pkgFuncs map[string]bool, apiPkg string) cap
 func collectDirectCall(
 	call *ast.CallExpr,
 	self string,
-	pkgFuncs map[string]bool,
+
 	apiPkg string,
 	called map[string]bool,
 	apiCalls map[string]int,
@@ -166,7 +165,7 @@ func collectDirectCall(
 	switch fun := call.Fun.(type) {
 	case *ast.Ident:
 		name := fun.Name
-		if name != self && pkgFuncs[name] {
+		if name != self && functionBinding(fun) != nil {
 			called[name] = true
 		}
 	case *ast.SelectorExpr:
@@ -181,9 +180,63 @@ func collectDirectCall(
 			return
 		}
 		pkgIdent, ok := fun.X.(*ast.Ident)
-		if !ok || pkgIdent.Name != apiPkg {
+		if !ok || pkgIdent.Obj != nil || pkgIdent.Name != apiPkg {
 			return
 		}
 		apiCalls[fun.Sel.Name]++
 	}
+}
+
+// Propagate dynamic costs to callers, including recursive helpers and method
+// references. A separate fixed-price entry should remain statically estimable.
+func dynamicFunctions(file *ast.File, apiPkg string) map[*ast.FuncDecl]bool {
+	dynamic := map[*ast.FuncDecl]bool{}
+	if apiPkg == "" {
+		return dynamic
+	}
+	// The parser binds lexical references, but leaves selectors unresolved.
+	// Conservatively include methods with the selected name only.
+	methods := map[string][]*ast.FuncDecl{}
+	for _, d := range file.Decls {
+		if fn, ok := d.(*ast.FuncDecl); ok && fn.Recv != nil {
+			methods[fn.Name.Name] = append(methods[fn.Name.Name], fn)
+		}
+	}
+	callers := map[*ast.FuncDecl][]*ast.FuncDecl{}
+	var queue []*ast.FuncDecl
+	for _, d := range file.Decls {
+		fn, ok := d.(*ast.FuncDecl)
+		if !ok || fn.Body == nil {
+			continue
+		}
+		if usesDynamicCodec(fn.Body, apiPkg) {
+			dynamic[fn] = true
+			queue = append(queue, fn)
+			continue
+		}
+		ast.Inspect(fn.Body, func(n ast.Node) bool {
+			switch ref := n.(type) {
+			case *ast.Ident:
+				if target := functionBinding(ref); target != nil {
+					callers[target] = append(callers[target], fn)
+				}
+			case *ast.SelectorExpr:
+				for _, target := range methods[ref.Sel.Name] {
+					callers[target] = append(callers[target], fn)
+				}
+			}
+			return true
+		})
+	}
+	for len(queue) > 0 {
+		name := queue[0]
+		queue = queue[1:]
+		for _, caller := range callers[name] {
+			if !dynamic[caller] {
+				dynamic[caller] = true
+				queue = append(queue, caller)
+			}
+		}
+	}
+	return dynamic
 }

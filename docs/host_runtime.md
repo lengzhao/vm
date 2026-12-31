@@ -66,9 +66,9 @@ Call(address, function string, args ...any) ([]byte, error)
 | BlockHeight / BlockTime / Sender / ContractAddress | 1 | 已实现 |
 | Log | 2 | 已实现 |
 | Object.ID / Object.Exists | 0 / 5 | 默认对象与普通对象 |
-| OpenObject("").Get / Set / Delete / Owner | 5 / 10 / 5 / 5 | 已实现 |
+| OpenObject("").Get / Set / Delete / Owner | 5 / 10 / 5 / 5 起 | [按字节计费](gas_metering.md#object-v2) |
 | Call | 10 + 子树实际 Gas | 已实现 |
-| CreateObject / Object.Owner / Transfer / Destroy | 20 / 5 / 10 / 10 | 可选多对象已实现 |
+| CreateObject / Object.Owner / Transfer / Destroy | 20 / 5 / 10 / 10 起 | 可选多对象已实现 |
 
 ## 4. 通信方式（当前）
 
@@ -84,9 +84,9 @@ Call(address, function string, args ...any) ([]byte, error)
 
 ```json
 {
-  "version": 3,
+  "version": 5,
   "ok": true,
-  "result": [0, "alice", "contract_xxx"],
+  "result": {"type":{"kind":"int64"},"data":"AAAAAAAAAAA="},
   "gas": 12,
   "events": [
     {"name": "InfoCalled", "fields": {"sender": "alice"}}

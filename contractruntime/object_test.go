@@ -11,7 +11,7 @@ import (
 func TestDefaultObjectRPCAndGas(t *testing.T) {
 	initGas(0)
 	initGas(100)
-	replies := `{"version":4,"ok":true,"exists":true,"value":"dmFsdWU="}` + "\n" + `{"version":4,"ok":true,"exists":false,"value":null}` + "\n" + `{"version":4,"ok":true,"exists":false,"value":null}` + "\n"
+	replies := `{"version":5,"ok":true,"exists":true,"value":"dmFsdWU=","extraGas":1}` + "\n" + `{"version":5,"ok":true,"exists":false,"value":null,"extraGas":0}` + "\n" + `{"version":5,"ok":true,"exists":false,"value":null,"extraGas":0}` + "\n"
 	var output bytes.Buffer
 	initObjectIO(strings.NewReader(replies), &output)
 	object := OpenObject("")
@@ -35,12 +35,12 @@ func TestDefaultObjectRPCAndGas(t *testing.T) {
 			t.Fatalf("request=%+v", req)
 		}
 	}
-	if usedGas() != protocol.GasObjectGet+protocol.GasObjectSet+protocol.GasObjectDelete {
+	if usedGas() != 26 {
 		t.Fatal(usedGas())
 	}
 }
 func TestObjectRejectsMalformedRepliesAndLimits(t *testing.T) {
-	for _, reply := range []string{`{}`, `{"version":1,"ok":true}`, `{"version":4,"ok":false,"error":"failed"}`, `{"version":4,"ok":true,"exists":true,"value":"!"}`, `{"version":4,"ok":true,"exists":true,"value":"eA==","extra":1}`} {
+	for _, reply := range []string{`{}`, `{"version":1,"ok":true}`, `{"version":5,"ok":false,"error":"failed"}`, `{"version":5,"ok":true,"exists":true,"value":"!"}`, `{"version":5,"ok":true,"exists":true,"value":"eA==","extra":1}`} {
 		var output bytes.Buffer
 		initObjectIO(strings.NewReader(reply+"\n"), &output)
 		initGas(0)
@@ -62,5 +62,31 @@ func TestObjectRejectsMalformedRepliesAndLimits(t *testing.T) {
 	}
 	if output.Len() != 0 {
 		t.Fatal("invalid input sent to host")
+	}
+}
+
+func TestObjectResponseExtraGasRequired(t *testing.T) {
+	for _, extra := range []string{"", `,"extraGas":0`, `,"extraGas":2`, `,"extraGas":18446744073709551615`} {
+		initGas(0)
+		initObjectIO(strings.NewReader(`{"version":5,"ok":true,"exists":true,"value":"YQ=="`+extra+"}\n"), &bytes.Buffer{})
+		if _, _, err := OpenObject("").Get("k"); err == nil {
+			t.Fatal("invalid surcharge accepted", extra)
+		}
+	}
+}
+
+func TestObjectProtocolFailureIsSticky(t *testing.T) {
+	for _, reply := range []string{"", "bad json\n", `{"version":5,"ok":true,"exists":false}` + "\n", `{"version":5,"ok":true,"exists":false,"extraGas":99}` + "\n"} {
+		initGas(0)
+		var wire bytes.Buffer
+		initObjectIO(strings.NewReader(reply), &wire)
+		err := OpenObject("").Set("k", nil)
+		if err == nil || CallFailure() != err {
+			t.Fatalf("reply=%q err=%v latched=%v", reply, err, CallFailure())
+		}
+		n := wire.Len()
+		if _, e := OpenObject("").Exists(); e != err || wire.Len() != n {
+			t.Fatal("continued after wire failure")
+		}
 	}
 }

@@ -18,12 +18,13 @@ type ObjectRequest struct {
 	Gas     *uint64 `json:"gas"`
 }
 type ObjectResponse struct {
-	Owner   string `json:"owner,omitempty"`
-	Version int    `json:"version"`
-	OK      *bool  `json:"ok"`
-	Exists  *bool  `json:"exists"`
-	Value   []byte `json:"value"`
-	Error   string `json:"error,omitempty"`
+	ExtraGas *uint64 `json:"extraGas"`
+	Owner    string  `json:"owner,omitempty"`
+	Version  int     `json:"version"`
+	OK       *bool   `json:"ok"`
+	Exists   *bool   `json:"exists"`
+	Value    []byte  `json:"value"`
+	Error    string  `json:"error,omitempty"`
 }
 
 type CrossCallRequest struct {

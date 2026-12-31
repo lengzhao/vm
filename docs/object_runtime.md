@@ -21,7 +21,7 @@ func Remove() error {
 }
 ```
 
-`OpenObject("")` 不消耗 Gas。默认对象始终存在，禁止创建、转移或销毁。Owner 返回当前帧的实际合约地址。Get / Set / Delete / Owner 分别固定扣除 5 / 10 / 5 / 5 Gas，操作发送给宿主前扣费。Get 返回独立的存在标志：空值和缺失不同；nil 与空切片均可表示已存储的零长度值。字段名允许空字符串，必须为有效 UTF-8，最多 1024 字节；单值最多 64 KiB。合约不能访问初始化、帧结构、Gas 管理等运行时符号。
+`OpenObject("")` 不消耗 Gas。默认对象始终存在，禁止创建、转移或销毁。Owner 返回当前帧的实际合约地址。字段访问按[字节计价](gas_metering.md#object-v2)，Owner 为 5 Gas。Get 返回独立的存在标志：空值和缺失不同；nil 与空切片均可表示已存储的零长度值。字段名允许空字符串，必须为有效 UTF-8，最多 1024 字节；单值最多 64 KiB。合约不能访问初始化、帧结构、Gas 管理等运行时符号。
 
 ## 事务与事件
 
@@ -35,7 +35,7 @@ Host 协议层检查消息格式、资源限制和 Gas，然后把命令交给�
 
 `STATE_FAILURE` 表示状态后端/事务错误，`STATE_CONFLICT` 包装 `capstate.ErrStateConflict`；用 `errors.Is` 检查原始原因。取消及超时保留相应错误码和 context cause。直接调用 Runner 不负责提交或回滚，它返回的原始 Events 仅供诊断；应用应通过 Engine 获得提交后的事件。
 
-## 进程协议 v4
+## 进程协议 v5
 
 Runner 使用 stdin / stdout 的逐行 JSON 双向通信：
 
@@ -47,13 +47,13 @@ Runner 使用 stdin / stdout 的逐行 JSON 双向通信：
 请求字段不包含地址、事务或 commit 操作。例：
 
 ```json
-{"version":4,"type":"object","op":"set","key":"value","value":"aGVsbG8=","gas":21}
+{"version":5,"type":"object","op":"set","key":"value","value":"aGVsbG8=","gas":24}
 ```
 
 宿主回复：
 
 ```json
-{"version":4,"ok":true,"exists":false,"value":null}
+{"version":5,"ok":true,"exists":false,"value":null,"extraGas":0}
 ```
 
 `ID()` 只读本地句柄。`Exists()` 消耗 5 Gas，回复的 exists 表示对象是否存在。默认对象请求省略 `id` 或传空字符串。`owner` 回复的 `owner` 字段为实际合约地址。Get 回复的 exists / value 表示真实字段结果；Set/Delete 的回复无业务值。字节串按 JSON base64 传输。最终响应沿用 result / events / gas / code / error 结构，见 [调用协议](call_protocol.md)。

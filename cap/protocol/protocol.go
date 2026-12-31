@@ -1,7 +1,7 @@
 package protocol
 
 // ProtocolVersion is the only supported wire protocol.
-const ProtocolVersion = 4
+const ProtocolVersion = 5
 
 type ErrorCode string
 

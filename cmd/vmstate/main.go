@@ -31,22 +31,27 @@ func main() {
 }
 func run(ctx context.Context, args []string, out io.Writer) (err error) {
 	if len(args) == 0 {
-		return fmt.Errorf("usage: vmstate backup|restore|status -db EXISTING_DB [-out NEW_DB] [-max-batch-receipt-mb 64]")
+		return fmt.Errorf("usage: vmstate backup|restore|status|check-objects|migrate-objects -db EXISTING_DB [-out NEW_DB] [-max-batch-receipt-mb 64]")
 	}
 	op := args[0]
-	if op != "backup" && op != "restore" && op != "status" {
+	if op != "backup" && op != "restore" && op != "status" && op != "check-objects" && op != "migrate-objects" {
 		return fmt.Errorf("unknown operation %q", op)
 	}
 	flags := flag.NewFlagSet(op, flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	path := flags.String("db", "", "existing database; stop its owner before CLI maintenance")
 	dest := flags.String("out", "", "new database path; never overwritten")
+	mapping := flags.String("addresses", "", "JSON map from old to new contract addresses (migration only)")
 	limit := flags.Int("max-batch-receipt-mb", 64, "receipt limit for reopened database")
 	if err = flags.Parse(args[1:]); err != nil {
 		return err
 	}
-	if flags.NArg() != 0 || *path == "" || (op != "status" && *dest == "") || (op == "status" && *dest != "") {
-		return fmt.Errorf("invalid arguments: -db required; backup/restore also require -out")
+	if (op == "migrate-objects") != (*mapping != "") {
+		return fmt.Errorf("-addresses required only for migrate-objects")
+	}
+	needsDest := op != "status" && op != "check-objects"
+	if flags.NArg() != 0 || *path == "" || needsDest != (*dest != "") {
+		return fmt.Errorf("invalid arguments: -db required; backup/restore/migrate-objects also require -out")
 	}
 	info, err := os.Stat(*path)
 	if err != nil {
@@ -65,6 +70,9 @@ func run(ctx context.Context, args []string, out io.Writer) (err error) {
 		return err
 	}
 	defer func() { err = errors.Join(err, db.Close()) }()
+	if op == "check-objects" {
+		return checkObjects(ctx, db, out)
+	}
 	s := snapshotSource{db}
 	if op == "status" {
 		tmp, e := stageSnapshot(ctx, s, os.TempDir())
@@ -80,7 +88,12 @@ func run(ctx context.Context, args []string, out io.Writer) (err error) {
 		return json.NewEncoder(out).Encode(stats)
 	}
 
-	if err = writeSnapshot(ctx, s, *dest, *limit); err != nil {
+	if op == "migrate-objects" {
+		err = migrateObjects(ctx, db, *mapping, *dest, *limit)
+	} else {
+		err = writeSnapshot(ctx, s, *dest, *limit)
+	}
+	if err != nil {
 		return err
 	}
 	_, err = fmt.Fprintln(out, *dest)

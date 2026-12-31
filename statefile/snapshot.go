@@ -14,13 +14,14 @@ import (
 
 const RootBucket = "vm-state"
 const ValuesBucket = "values"
+const SchemaVersion byte = 2
 const SchemaKey = "schema"
 
 // ValidateSchema rejects uninitialized/foreign databases instead of upgrading
 // them into empty VM backups. Initialization belongs only to the live backend.
 func ValidateSchema(tx *bolt.Tx) error {
 	root := tx.Bucket([]byte(RootBucket))
-	if root == nil || !bytes.Equal(root.Get([]byte(SchemaKey)), []byte{1}) || root.Bucket([]byte(ValuesBucket)) == nil {
+	if root == nil || !bytes.Equal(root.Get([]byte(SchemaKey)), []byte{SchemaVersion}) || root.Bucket([]byte(ValuesBucket)) == nil {
 		return fmt.Errorf("unsupported or missing VM state database schema")
 	}
 	return nil

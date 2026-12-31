@@ -15,6 +15,8 @@ const CodeObjectFailure capprotocol.ErrorCode = "OBJECT_FAILURE"
 type ObjectScope struct{ Contract, Sender caphost.Address }
 
 type ObjectCommand struct {
+	// ChargeExtra is scoped to Apply. Do not retain it or invoke it asynchronously.
+	ChargeExtra func(uint64) error
 	ID, Op, Key string
 	Value       []byte
 	Owner       caphost.Address
@@ -53,4 +55,13 @@ func WithObjects(ctx context.Context, s ObjectSession) context.Context {
 func ObjectsFromContext(ctx context.Context) (ObjectSession, bool) {
 	s, ok := ctx.Value(objectsContextKey{}).(ObjectSession)
 	return s, ok && s != nil
+}
+
+// Charge adds a state-dependent fee to this command. Direct storage calls
+// outside the wire runtime can run without a billing callback.
+func (c ObjectCommand) Charge(amount uint64) error {
+	if c.ChargeExtra == nil || amount == 0 {
+		return nil
+	}
+	return c.ChargeExtra(amount)
 }

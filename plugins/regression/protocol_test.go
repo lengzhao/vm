@@ -181,7 +181,7 @@ func TestProtocolRequiresResponseFields(t *testing.T) {
 	// Validate response shape independently of process-startup scheduling.
 	// Dedicated timeout/cancellation tests retain their short latency budgets.
 	runner := NewProcessRunner(5 * time.Second)
-	for _, payload := range []string{`{"version":4,"ok":true,"result":7}`, `{"version":4,"gas":11,"code":"CONTRACT_ERROR","error":"failed"}`, `{"version":4,"ok":false,"gas":11,"code":"CONTRACT_ERROR","error":"failed","result":7}`} {
+	for _, payload := range []string{`{"version":5,"ok":true,"result":7}`, `{"version":5,"gas":11,"code":"CONTRACT_ERROR","error":"failed"}`, `{"version":5,"ok":false,"gas":11,"code":"CONTRACT_ERROR","error":"failed","result":7}`} {
 		p := filepath.Join(t.TempDir(), "contract")
 		os.WriteFile(p, []byte("#!/bin/sh\necho '"+payload+"'\n"), 0755)
 		_, err := runner.Run(context.Background(), sealedTestArtifact(t, &Artifact{ProtocolVersion: ProtocolVersion, ExecutablePath: p}), CallRequest{Function: "F"})
@@ -228,7 +228,7 @@ func TestProtocolAllScalarTypesRoundTrip(t *testing.T) {
 
 func TestProtocolRejectsMalformedRequestEnvelopes(t *testing.T) {
 	c := compileTestContract(t, t.TempDir(), `package main;func F(){}`)
-	for _, payload := range []string{`{"version":4,"function":"F","args":null}`, `{"version":4,"function":"F","args":[],"extra":1}`, `{"version":4,"function":"F","args":[]} {}`, strings.Repeat(" ", (1<<20)+1)} {
+	for _, payload := range []string{`{"version":5,"function":"F","args":null}`, `{"version":5,"function":"F","args":[],"extra":1}`, `{"version":5,"function":"F","args":[]} {}`, strings.Repeat(" ", (1<<20)+1)} {
 		cmd := exec.Command(c.ExecutablePath)
 		cmd.Stdin = strings.NewReader(payload)
 		out, _ := cmd.Output()

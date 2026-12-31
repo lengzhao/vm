@@ -124,7 +124,7 @@ func (s *Bolt) Prepare(ctx context.Context) error {
 			if err != nil {
 				return err
 			}
-			if err = root.Put(boltSchema, []byte{1}); err != nil {
+			if err = root.Put(boltSchema, []byte{statefile.SchemaVersion}); err != nil {
 				return err
 			}
 			if _, err = root.CreateBucket(boltValues); err != nil {
@@ -160,7 +160,6 @@ func (s *Bolt) Prepare(ctx context.Context) error {
 				return err
 			}
 			memory.values.set(key, bytes.Clone(v))
-			memory.versions.set(key, &revision{})
 			return nil
 		})
 	})

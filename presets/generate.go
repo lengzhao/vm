@@ -72,7 +72,7 @@ func render(name string) ([]byte, error) {
 				if objects {
 					backend += "-objects-owner"
 				}
-				params["executionID"] = "strict-" + backend + "-gas1m-v3"
+				params["executionID"] = "strict-" + backend + "-gas1m-v4"
 			}
 		}
 		p["batch"] = map[string]any{"use": kind, "config": params, "deps": deps}

@@ -15,7 +15,7 @@ func TestCrossCallWireGasAndEventPrefix(t *testing.T) {
 	consumeGas(11)
 	Log("before")
 	var output bytes.Buffer
-	initObjectIO(strings.NewReader(`{"version":4,"ok":true,"result":{"type":{"kind":"int64"},"data":"BwAAAAAAAAA="},"gas":15}`+"\n"), &output)
+	initObjectIO(strings.NewReader(`{"version":5,"ok":true,"result":{"type":{"kind":"int64"},"data":"BwAAAAAAAAA="},"gas":15}`+"\n"), &output)
 	value, err := Call("child", "F", uint64(18446744073709551615))
 	if err != nil || !bytes.Equal(value, []byte{7, 0, 0, 0, 0, 0, 0, 0}) {
 		t.Fatalf("call=%s %v", value, err)

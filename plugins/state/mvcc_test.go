@@ -163,3 +163,78 @@ func TestMVCCCopiesContextsAndConcurrency(t *testing.T) {
 		}
 	}
 }
+
+func TestHistoryReclaimedAfterOldestSnapshot(t *testing.T) {
+	s := NewMVCCStore()
+	ctx := context.Background()
+	old := snap(t, s)
+	k := capstate.StateKey{Key: "k"}
+	w := snap(t, s)
+	put(t, w, k, "x")
+	mvccCommit(t, w)
+	w = snap(t, s)
+	if err := w.Delete(ctx, k); err != nil {
+		t.Fatal(err)
+	}
+	mvccCommit(t, w)
+	fresh := snap(t, s)
+	old.Get(ctx, k)
+	fresh.Get(ctx, k)
+	if !errors.Is(old.Validate(ctx), capstate.ErrStateConflict) {
+		t.Fatal("missed late first read after ABA")
+	}
+	old.Rollback()
+	if err := fresh.Validate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if len(s.history.latest) != 0 {
+		t.Fatal("obsolete version retained despite advancing oldest reader")
+	}
+	mvccCommit(t, fresh)
+	for i := 0; i < 100; i++ {
+		w = snap(t, s)
+		key := capstate.StateKey{Key: string(rune(i))}
+		put(t, w, key, "v")
+		if e := w.Delete(ctx, key); e != nil {
+			t.Fatal(e)
+		}
+		mvccCommit(t, w)
+	}
+	if n := len(s.history.latest); n != 0 {
+		t.Fatalf("retained %d keys", n)
+	}
+}
+
+func TestHistoryFailedPersistenceAndHotKey(t *testing.T) {
+	s := NewMVCCStore()
+	ctx := context.Background()
+	old := snap(t, s)
+	k := capstate.StateKey{Key: "hot"}
+	other := capstate.StateKey{Key: "other"}
+	for i := 0; i < 10; i++ {
+		w := snap(t, s)
+		put(t, w, k, "v")
+		mvccCommit(t, w)
+	}
+	fresh := snap(t, s)
+	put(t, fresh, k, "v")
+	put(t, fresh, other, "v")
+	failed := snap(t, s)
+	put(t, failed, k, "changed")
+	put(t, failed, other, "changed")
+	failure := errors.New("persist failed")
+	if err := failed.(*mvccTransaction).commit(ctx, func(map[capstate.StateKey]capstate.StateWrite) error { return failure }); !errors.Is(err, failure) {
+		t.Fatal(err)
+	}
+	failed.Rollback()
+	if s.history.changes.Len() != 1 || len(s.history.latest) != 1 {
+		t.Fatal("unexpected history after abort")
+	}
+	if err := fresh.Validate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	put(t, old, k, "v")
+	if !errors.Is(old.Validate(ctx), capstate.ErrStateConflict) {
+		t.Fatal("lost earlier conflict")
+	}
+}

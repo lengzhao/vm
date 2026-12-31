@@ -38,8 +38,8 @@ Call 在发请求前扣固定 12 Gas，加上实际编解码费用，并报告�
 
 ## 协议与错误
 
-协议 v4 使用 typed binary Value 传递参数和结果；CallAs 请求携带 expectedReturnType，宿主在执行子调用前将其与目标 ABI 比较。字段细节见 [调用协议](call_protocol.md)。无业务返回值使用 unit，而不是 JSON null。
+协议 v5 使用 typed binary Value 传递参数和结果；CallAs 请求携带 expectedReturnType，宿主在执行子调用前将其与目标 ABI 比较。字段细节见 [调用协议](call_protocol.md)。无业务返回值使用 unit，而不是 JSON null。
 
 未知字段/版本、缺失 Gas、无效类型或 payload、无权限上下文字段和少报消耗均拒绝。子调用错误保留原始 code/cause；CallAs 的本地解码失败同样锁存，不能提交子树写入。
 
-当前规则：ABI v3、协议 v4、Gas profile v2、contract-runtime-v5-binary-codec、go-gas-v5-binary-codec、go-compiler-v5-binary-codec、go-development-v6-stateless / go-deterministic-v6-stateless。源码快照进入缓存和清单摘要；旧产物需要重新编译部署。
+当前规则：ABI v3、协议 v5、Gas profile v2、contract-runtime-v6-object-storage、go-gas-v6-object-storage、go-compiler-v6-abi3-view1-objects2-bindings2、go-development-v6-stateless / go-deterministic-v6-stateless。源码快照进入缓存和清单摘要；旧产物需要重新编译部署。

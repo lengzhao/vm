@@ -42,7 +42,7 @@ func TestContractRuntimeSymbolsRejected(t *testing.T) {
 
 func TestRunnerPreservesLargeNumbers(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "contract")
-	payload := `{"version":4,"ok":true,"result":{"type":{"kind":"struct","fields":[{"name":"N","type":{"kind":"uint64"}}]},"data":"//////////8="},"gas":11,"events":[{"Name":"E","Fields":{"n":9007199254740993}}]}`
+	payload := `{"version":5,"ok":true,"result":{"type":{"kind":"struct","fields":[{"name":"N","type":{"kind":"uint64"}}]},"data":"//////////8="},"gas":11,"events":[{"Name":"E","Fields":{"n":9007199254740993}}]}`
 	if err := os.WriteFile(p, []byte("#!/bin/sh\nprintf '%s' '"+payload+"'\n"), 0755); err != nil {
 		t.Fatal(err)
 	}
@@ -140,7 +140,7 @@ func F() int64 { return 1 }
 
 func TestRunnerRejectsMultipleResponses(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "contract")
-	os.WriteFile(p, []byte("#!/bin/sh\necho '{\"version\":4,\"ok\":true,\"result\":1} {\"ok\":true,\"result\":2}'\n"), 0755)
+	os.WriteFile(p, []byte("#!/bin/sh\necho '{\"version\":5,\"ok\":true,\"result\":1} {\"ok\":true,\"result\":2}'\n"), 0755)
 	_, err := NewProcessRunner(5*time.Second).Run(context.Background(), sealedTestArtifact(t, &Artifact{ProtocolVersion: ProtocolVersion, ExecutablePath: p}), CallRequest{Function: "F"})
 	if err == nil {
 		t.Fatal("multiple responses accepted")

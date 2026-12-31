@@ -121,7 +121,16 @@ func TestOwnedObjectsRealExecutionRecoveryAndAuthorization(t *testing.T) {
 	check("temp", false)
 	run(req(a, "alice", "Create", "temp"), true)
 	run(req(a, "alice", "Create", "x"), false)
-	run(req(a, "alice", "Put", "x", "good"), false)
+	put := req(a, "alice", "Put", "x", "good")
+	estimate, err := rt.VM.EstimateGas(ctx, a, "Put", &capexecution.EstimateOptions{DryRun: true, Args: put.Args, CallCtx: put.CallContext})
+	if err != nil {
+		t.Fatal(err)
+	}
+	inserted := run(put, false)
+	replaced := run(put, false)
+	if inserted.GasConsumed != estimate.Estimated || inserted.GasConsumed != replaced.GasConsumed+capprotocol.GasFieldInsert {
+		t.Fatalf("dry run %d, insert %d, equal length update %d", estimate.Estimated, inserted.GasConsumed, replaced.GasConsumed)
+	}
 	run(req(a, "bob", "Ignore", "x"), true)
 	run(req(a, "alice", "Fail", "x"), true)
 	if v := run(req(a, "bob", "Read", "x"), false); string(v.Data) !=

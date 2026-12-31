@@ -20,8 +20,11 @@ type objectProbe struct {
 
 func (p *objectProbe) Close()     {}
 func (p *objectProbe) Err() error { return p.err }
-func (p *objectProbe) Apply(context.Context, capobjects.ObjectCommand) (capobjects.ObjectReply, error) {
+func (p *objectProbe) Apply(_ context.Context, c capobjects.ObjectCommand) (capobjects.ObjectReply, error) {
 	p.calls++
+	if err := c.Charge(capprotocol.ReadExtra(len(p.value))); err != nil {
+		return capobjects.ObjectReply{}, err
+	}
 	return capobjects.ObjectReply{Value: p.value, Exists: true}, p.err
 }
 func TestObjectRPCBudgetsAndBackendFailure(t *testing.T) {
@@ -53,7 +56,7 @@ func TestObjectRPCBudgetsAndBackendFailure(t *testing.T) {
 				want = capprotocol.CodeGasLimitExceeded
 			}
 			for i := 1; i <= caphost.MaxObjectCalls+1; i++ {
-				frame := fmt.Sprintf("{\"version\":4,\"type\":\"object\",\"op\":\"get\",\"key\":\"x\",\"gas\":%d}\n", 10+i*5)
+				frame := fmt.Sprintf("{\"version\":5,\"type\":\"object\",\"op\":\"get\",\"key\":\"x\",\"gas\":%d}\n", 10+i*6+(i-1)*int(capprotocol.ReadExtra(len(probe.value))))
 				if err := output.handle([]byte(frame)); err != nil {
 					break
 				}

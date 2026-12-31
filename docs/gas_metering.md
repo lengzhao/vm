@@ -50,8 +50,8 @@ Deploy 同时落盘 `gas_profile.json`，供静态 `EstimateGas` 使用。
 
 - BlockHeight / BlockTime / ContractAddress / Sender：各 1。
 - Log：2。
-- Object.ID：0；Object.Get / Owner / Exists：5；Set：10；Delete：5。
-- CreateObject：20；Object.Transfer / Destroy：各 10。
+- Object.ID 为 0，Owner 和 Exists 各 5。字段操作见下表。
+- CreateObject 为 20，Transfer 为 10，Destroy 另计清理费。
 - Call：10 加实际子树消耗；根调用只计一次子树 Gas。
 
 静态画像覆盖以上直接调用；对象方法在没有完整类型信息时按同名方法识别，可能误计无关方法。函数值间接调用、helper 内部路径、循环放大和动态子调用不保证完整计入。OpenObject 只构造句柄，没有额外价格。
@@ -147,14 +147,26 @@ Gas 初始化/重置等管理符号仅供编译器入口使用。合约源码禁
 宿主与合约计数器均在加法前检查 uint64 溢出。失败扣费不修改计数器。
 这些措施只加固当前计量协议，未覆盖完整内存、标准库复杂度及操作系统资源成本。
 
-## 默认 Object Gas（C2）
+## Object v2
 
-Get / Set / Delete 固定为 5 / 10 / 5，字段与消息总量受独立资源上限约束。AST 画像在导入 contractapi 时统计同名 Get/Set/Delete 方法为 Object 调用，因此可能包含无关方法；函数值间接调用仍可能漏计。画像使用 schema v2，Gas 语义版本为 go-gas-v5-binary-codec。固定标量入口包含 codec 成本；动态类型或编解码/跨合约 API 要求 dry_run 估算。静态值仍是启发式估算，硬限制由运行时与宿主校验执行。详见 [Object 与执行事务](object_runtime.md)。
+协议 v5 与 `go-gas-v6-object-storage` 使用原始字节数。K 为字段名每 64 B 一组，R、W 分别为读出和写入的值每 256 B 一组，均向上取整，空串算零组。ID 和 owner 在既有长度限制内不额外计费。
+
+| 操作 | 请求费 | 状态附加费 |
+|---|---:|---:|
+| OpenObject、ID | 0 | 0 |
+| Exists、Owner | 5 | 0 |
+| Create、Transfer | 20、10 | 0 |
+| Get | 5 + K | 命中 R，缺失 0 |
+| Set | 10 + K + 2W | 普通对象新增 16、变长覆盖 6、等长覆盖 0，默认对象 0 |
+| Delete | 5 + K | 普通对象命中 12，其余 0 |
+| Destroy | 10 | 12 × 字段数 + ceil(名字节总数 / 64) + ceil(值字节总数 / 1024) |
+
+例如普通对象首次写入 32 B 的 balance 字段花费 29，等长覆盖花费 13，再读取花费 7，合计 49。默认对象首次写入同样的数据为 13。以上不含入口、循环、编解码和子调用。
+
+运行时先扣请求费，宿主独立核对请求累计值。普通对象读取先按 H 计费再取 V，默认对象按实际读取长度计费后才回复。修改在鉴权、配额检查通过后且首次写入前扣附加费。销毁先按 Q 计费再遍历。预算不足或溢出时返回 GAS_LIMIT_EXCEEDED，未成功预留的增量不计入，失败保留宿主已确认下界。授权或配额拒绝保留请求费。所有成功回复均含 extraGas，运行时只追加一次，下一条请求、跨调用及最终值均须覆盖更新后的下界。
+
+静态画像 schema 仍为 v2。Get、Set、Delete、Destroy、GetAs、SetAs 以及使用这些操作的辅助函数要求 DryRun。画像按 Go 解析器绑定的函数声明跟踪直接调用、函数值引用及递归依赖。局部变量遮蔽同名辅助函数时不继承其动态费用。方法选择器仍可能保守地匹配同名方法，实际费用取决于执行快照。动态估算和执行走相同的计费路径。
 
 ## 跨合约 Gas（C3）
 
 Call 固定 10 Gas 加子树实际消耗，根计量一次。静态画像只估算固定成本，不估算动态目标子树；DryRun 执行整链后丢弃临时 store，返回整链 Gas。规则及预算见 [跨合约调用](cross_contract.md)。
-
-## 多对象静态画像补齐
-
-CreateObject、Owner、Transfer、Destroy 与运行时常量对齐。无循环的直接 CreateObject 函数静态值由 11 修正为 31；运行时扣费规则不变。编译流水线身份升级为 pipeline-v16-host-api，旧缓存不会被复用。已部署画像不会原地重写，需重新编译部署才能获得新画像；部署摘要和地址可能随画像变化。

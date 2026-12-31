@@ -88,6 +88,9 @@ func (s *session) Apply(ctx context.Context, c capobjects.ObjectCommand) (r capo
 		if err == nil && len(r.Value) > caphost.MaxObjectValueBytes {
 			return capobjects.ObjectReply{}, fmt.Errorf("object value exceeds 64 KiB")
 		}
+		if err == nil {
+			err = c.Charge(capprotocol.ReadExtra(len(r.Value)))
+		}
 	case "set":
 		if len(c.Value) > caphost.MaxObjectValueBytes {
 			return r, fmt.Errorf("object value exceeds 64 KiB")

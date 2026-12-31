@@ -80,15 +80,19 @@ func signatureCodecGas(fn *ast.FuncDecl) (uint64, bool) {
 	}
 	return cost, dynamic
 }
-func usesDynamicCodec(file *ast.File, apiPkg string) bool {
+func usesDynamicCodec(node ast.Node, apiPkg string) bool {
 	found := false
 	if apiPkg == "" {
 		return false
 	}
-	ast.Inspect(file, func(n ast.Node) bool {
+	ast.Inspect(node, func(n ast.Node) bool {
 		s, ok := n.(*ast.SelectorExpr)
 		if !ok {
 			return true
+		}
+		switch s.Sel.Name {
+		case "Get", "Set", "Delete", "Destroy":
+			found = true
 		}
 		owner, ok := s.X.(*ast.Ident)
 		if !ok || owner.Name != apiPkg || owner.Obj != nil {
