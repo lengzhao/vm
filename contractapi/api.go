@@ -19,7 +19,7 @@ func Call(address, function string, args ...any) ([]byte, error) {
 // Object is a scoped business handle. It does not expose a controller or binding.
 type Object struct{ object contractruntime.Object }
 
-func DefaultObject() Object       { return Object{object: contractruntime.DefaultObject()} }
+// OpenObject selects a handle. The empty ID selects the permanent default object.
 func OpenObject(id string) Object { return Object{object: contractruntime.OpenObject(id)} }
 func CreateObject(id string) (Object, error) {
 	object, err := contractruntime.CreateObject(id)
@@ -28,9 +28,15 @@ func CreateObject(id string) (Object, error) {
 func (o Object) Get(key string) ([]byte, bool, error) { return o.object.Get(key) }
 func (o Object) Set(key string, value []byte) error   { return o.object.Set(key, value) }
 func (o Object) Delete(key string) error              { return o.object.Delete(key) }
-func (o Object) Owner() (string, error)               { return o.object.Owner() }
-func (o Object) Transfer(owner string) error          { return o.object.Transfer(owner) }
-func (o Object) Destroy() error                       { return o.object.Destroy() }
+
+// ID returns the handle ID without a host call.
+func (o Object) ID() string { return o.object.ID() }
+
+// Exists reports whether the object is live. Destroyed IDs cannot be reused.
+func (o Object) Exists() (bool, error)       { return o.object.Exists() }
+func (o Object) Owner() (string, error)      { return o.object.Owner() }
+func (o Object) Transfer(owner string) error { return o.object.Transfer(owner) }
+func (o Object) Destroy() error              { return o.object.Destroy() }
 
 // Encode and Decode use the pinned deterministic binary format.
 func Encode[T any](value T) ([]byte, error) { return contractruntime.Encode(value) }

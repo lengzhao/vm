@@ -3,6 +3,7 @@ package app
 import (
 	binary "github.com/lengzhao/binary"
 	capcontract "github.com/lengzhao/vm/cap/contract"
+	"github.com/lengzhao/vm/cap/objects"
 
 	"context"
 	"errors"
@@ -22,11 +23,11 @@ func TestExecuteTransactionLeavesOwnershipWithCaller(t *testing.T) {
 	tx, _ := store.BeginSnapshot(ctx)
 	defer tx.Rollback()
 	d := &depsStub{run: func(ctx context.Context) (*caprunner.CallResult, error) {
-		o, ok := caphost.ObjectStoreFromContext(ctx)
+		o, ok := objects.ObjectsFromContext(ctx)
 		if !ok {
 			t.Fatal("no object")
 		}
-		if e := o.Set(ctx, "x", []byte("value")); e != nil {
+		if _, e := o.Apply(ctx, objects.ObjectCommand{Op: "set", Key: "x", Value: []byte("value")}); e != nil {
 			t.Fatal(e)
 		}
 		return &caprunner.CallResult{Data: []byte{1, 0, 0, 0, 0, 0, 0, 0}, Type: binary.Schema{Kind: "int64"}, GasConsumed: 12, Events: []caphost.Event{{Name: "event"}}}, nil
@@ -58,8 +59,8 @@ func TestExecuteTransactionFailureAndCancellation(t *testing.T) {
 	defer tx.Rollback()
 	boom := errors.New("business")
 	d := &depsStub{run: func(ctx context.Context) (*caprunner.CallResult, error) {
-		o, _ := caphost.ObjectStoreFromContext(ctx)
-		o.Set(ctx, "x", []byte("bad"))
+		o, _ := objects.ObjectsFromContext(ctx)
+		o.Apply(ctx, objects.ObjectCommand{Op: "set", Key: "x", Value: []byte("bad")})
 		return &caprunner.CallResult{Data: []byte{1, 0, 0, 0, 0, 0, 0, 0}, Type: binary.Schema{Kind: "int64"}, Events: []caphost.Event{{Name: "bad"}}, GasConsumed: 12}, boom
 	}}
 	e := testEngine(t, d)

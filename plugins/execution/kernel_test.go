@@ -9,7 +9,7 @@ import (
 
 	"github.com/lengzhao/vm/cap/artifact"
 	exec "github.com/lengzhao/vm/cap/execution"
-	"github.com/lengzhao/vm/cap/host"
+	"github.com/lengzhao/vm/cap/objects"
 	"github.com/lengzhao/vm/cap/runner"
 	"github.com/lengzhao/vm/cap/state"
 	kernel "github.com/lengzhao/vm/plugins/execution"
@@ -22,11 +22,11 @@ func (*capabilities) Get(_ context.Context, address string) (*capcontract.Contra
 }
 func (*capabilities) ValidateArtifact(context.Context, *artifact.Artifact) error { return nil }
 func (*capabilities) Run(ctx context.Context, _ *artifact.Artifact, _ runner.CallRequest) (*runner.CallResult, error) {
-	o, ok := host.ObjectStoreFromContext(ctx)
+	o, ok := objects.ObjectsFromContext(ctx)
 	if !ok {
 		panic("missing scoped object")
 	}
-	if err := o.Set(ctx, "x", []byte("candidate")); err != nil {
+	if _, err := o.Apply(ctx, objects.ObjectCommand{Op: "set", Key: "x", Value: []byte("candidate")}); err != nil {
 		return nil, err
 	}
 	return &runner.CallResult{Data: []byte{1, 0, 0, 0, 0, 0, 0, 0}, Type: binary.Schema{Kind: "int64"}, GasConsumed: 12}, nil

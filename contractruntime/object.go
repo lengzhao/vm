@@ -14,11 +14,9 @@ import (
 // Object is a handle within the current contract. The host binds its namespace
 // and checks authorization for each owned-object operation.
 type Object struct {
-	id    string
-	owned bool
+	id          string
+	initialized bool
 }
-
-func DefaultObject() Object { return Object{} }
 
 var objectIO struct {
 	sync.Mutex
@@ -54,14 +52,24 @@ func (o Object) Delete(key string) error {
 }
 
 // OpenObject selects an ID within the current contract; the host checks existence
-// and permissions on every operation. An empty ID is invalid, never DefaultObject.
+// and permissions on every operation. The empty ID selects the contract’s permanent default object.
 func OpenObject(id string) Object {
-	return Object{id: id, owned: true}
+	return Object{id: id, initialized: true}
 }
 func CreateObject(id string) (Object, error) {
 	o := OpenObject(id)
-	_, e := o.call("create", "", nil, "", protocol.GasObjectCreate)
-	return o, e
+	if _, err := o.call("create", "", nil, "", protocol.GasObjectCreate); err != nil {
+		return Object{}, err
+	}
+	return o, nil
+}
+func (o Object) ID() string { return o.id }
+func (o Object) Exists() (bool, error) {
+	r, err := o.call("exists", "", nil, "", protocol.GasObjectGet)
+	if err != nil {
+		return false, err
+	}
+	return *r.Exists, nil
 }
 func (o Object) Owner() (string, error) {
 	r, e := o.call("owner", "", nil, "", protocol.GasObjectGet)
@@ -79,11 +87,14 @@ func (o Object) call(op, key string, value []byte, owner string, cost uint64) (p
 	objectIO.Lock()
 	defer objectIO.Unlock()
 	var response protocol.ObjectResponse
-	if o.owned && (len(o.id) == 0 || len(o.id) > 128 || !utf8.ValidString(o.id)) {
+	if !o.initialized {
+		return response, fmt.Errorf("invalid object handle")
+	}
+	if len(o.id) > 128 || !utf8.ValidString(o.id) {
 		return response, fmt.Errorf("invalid object ID")
 	}
-	if (op == "owner" || op == "transfer" || op == "destroy") && o.id == "" {
-		return response, fmt.Errorf("owned object required")
+	if (op == "create" || op == "transfer" || op == "destroy") && o.id == "" {
+		return response, fmt.Errorf("non-empty object ID required")
 	}
 	if op == "transfer" && (owner == "" || len(owner) > 256 || !utf8.ValidString(string(owner))) {
 		return response, fmt.Errorf("invalid owner")

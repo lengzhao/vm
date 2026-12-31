@@ -31,11 +31,10 @@ func (a observedArgument) MarshalJSON() ([]byte, error) {
 
 type observedHost struct{ calls int }
 
-func (h *observedHost) BlockHeight() uint64              { h.calls++; return 0 }
-func (h *observedHost) BlockTime() uint64                { h.calls++; return 0 }
-func (h *observedHost) Sender() caphost.Address          { h.calls++; return "" }
-func (h *observedHost) ContractAddress() caphost.Address { h.calls++; return "" }
-func (h *observedHost) Log(string, ...any)               {}
+func (h *observedHost) BlockHeight() uint64     { h.calls++; return 0 }
+func (h *observedHost) BlockTime() uint64       { h.calls++; return 0 }
+func (h *observedHost) Sender() caphost.Address { h.calls++; return "" }
+func (h *observedHost) Log(string, ...any)      {}
 func TestCanceledRunAvoidsCallbacks(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "contract")
 	if err := os.WriteFile(path, []byte("#!/bin/sh\nexit 1\n"), 0755); err != nil {

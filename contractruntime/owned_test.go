@@ -45,10 +45,48 @@ func TestOwnedIDEncodingAndDefaultSeparation(t *testing.T) {
 	initGas(0)
 	var wire bytes.Buffer
 	initObjectIO(strings.NewReader(`{"version":4,"ok":true,"exists":false,"value":null,"owner":"alice"}`+"\n"), &wire)
-	if _, _, e := OpenObject("").Get("k"); e == nil || wire.Len() != 0 {
-		t.Fatal("empty ID reached default object", e)
+	o := OpenObject("")
+	if _, e := CreateObject(""); e == nil || o.Transfer("bob") == nil || o.Destroy() == nil || wire.Len() != 0 || usedGas() != 0 {
+		t.Fatal("default object lifecycle must be fixed")
 	}
 	if _, e := CreateObject("\x00"); e != nil {
 		t.Fatal("valid UTF-8 ID rejected", e)
+	}
+}
+
+func TestInvalidHandlesCannotAccessDefaultObject(t *testing.T) {
+	for _, tc := range []struct{ name, id string }{
+		{"zero", ""}, {"empty-create", ""}, {"invalid-id", strings.Repeat("x", 129)}, {"host-rejection", "named"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			initGas(0)
+			var wire bytes.Buffer
+			initObjectIO(strings.NewReader(`{"version":4,"ok":false,"exists":false,"error":"rejected"}`+"\n"), &wire)
+			var o Object
+			if tc.name != "zero" {
+				var err error
+				o, err = CreateObject(tc.id)
+				if err == nil {
+					t.Fatal("creation should fail")
+				}
+			}
+			wire.Reset()
+			initObjectIO(strings.NewReader(strings.Repeat(`{"version":4,"ok":true,"exists":true}`+"\n", 7)), &wire)
+			before := usedGas()
+			_, _, getErr := o.Get("k")
+			_, ownerErr := o.Owner()
+			_, existsErr := o.Exists()
+			for _, err := range []error{getErr, ownerErr, existsErr, o.Set("k", nil), o.Delete("k"), o.Transfer("bob"), o.Destroy()} {
+				if err == nil {
+					t.Fatal("invalid handle accepted")
+				}
+			}
+			if wire.Len() != 0 || usedGas() != before {
+				t.Fatalf("invalid handle reached host or consumed object gas: %s", wire.String())
+			}
+			if o != (Object{}) || o == OpenObject("") {
+				t.Fatal("invalid handle must be distinct from default")
+			}
+		})
 	}
 }

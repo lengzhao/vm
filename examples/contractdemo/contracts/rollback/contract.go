@@ -7,11 +7,11 @@ import (
 )
 
 func Read() (string, error) {
-	value, _, err := contractapi.DefaultObject().Get("value")
+	value, _, err := contractapi.OpenObject("").Get("value")
 	return string(value), err
 }
 func Write(value string) error {
-	if err := contractapi.DefaultObject().Set("value", []byte(value)); err != nil {
+	if err := contractapi.OpenObject("").Set("value", []byte(value)); err != nil {
 		return err
 	}
 	contractapi.Log("Written", "value", value)

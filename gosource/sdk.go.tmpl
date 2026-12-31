@@ -12,12 +12,13 @@ type Object struct {
 	object byte
 }
 
-func DefaultObject() Object
 func OpenObject(id string) Object
 func CreateObject(id string) (Object, error)
 func (o Object) Get(key string) ([]byte, bool, error)
 func (o Object) Set(key string, value []byte) error
 func (o Object) Delete(key string) error
+func (o Object) ID() string
+func (o Object) Exists() (bool, error)
 func (o Object) Owner() (string, error)
 func (o Object) Transfer(owner string) error
 func (o Object) Destroy() error

@@ -133,7 +133,7 @@ func F() int64 { return 1 }
 	if _, err = e.Execute(context.Background(), capexecution.ExecutionRequest{Address: a, Function: "F", CallContext: cc}); err != nil {
 		t.Fatal(err)
 	}
-	if cc.ContractAddress != nil || cc.GasLimit != nil {
+	if cc.GasLimit != nil {
 		t.Fatal("caller context was mutated")
 	}
 }

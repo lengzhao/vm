@@ -35,8 +35,8 @@ type Session struct {
 }
 
 func NewSession(ctx context.Context, env []string, reply io.Writer, cancel context.CancelFunc) *Session {
-	store, _ := caphost.ObjectStoreFromContext(ctx)
-	s := &Session{ctx: ctx, stdout: objectOutput{boundedOutput: boundedOutput{limit: maxContractOutput, cancel: cancel}, ctx: ctx, reply: reply, store: store, gasFloor: capprotocol.GasEntryBase}, stderr: boundedOutput{limit: maxContractOutput, cancel: cancel}}
+
+	s := &Session{ctx: ctx, stdout: objectOutput{boundedOutput: boundedOutput{limit: maxContractOutput, cancel: cancel}, ctx: ctx, reply: reply, gasFloor: capprotocol.GasEntryBase}, stderr: boundedOutput{limit: maxContractOutput, cancel: cancel}}
 	for _, entry := range env {
 		if strings.HasPrefix(entry, "VM_GAS_LIMIT=") {
 			s.stdout.gasLimit, _ = strconv.ParseUint(strings.TrimPrefix(entry, "VM_GAS_LIMIT="), 10, 64)
@@ -141,13 +141,13 @@ func Environment(ctx context.Context) []string {
 		if resolved.SenderSet {
 			env = append(env, "VM_SENDER="+string(resolved.Sender))
 		}
-		if resolved.ContractSet {
-			env = append(env, "VM_CONTRACT_ADDRESS="+string(resolved.Contract))
-		}
 		if resolved.GasLimitSet {
 			gasLimit = resolved.GasLimit
 			hasGas = true
 		}
+	}
+	if address := callcontext.FrameAddress(ctx); address != "" {
+		env = append(env, "VM_CONTRACT_ADDRESS="+string(address))
 	}
 	if hasGas {
 		env = append(env, fmt.Sprintf("VM_GAS_LIMIT=%d", gasLimit))

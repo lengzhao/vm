@@ -50,11 +50,11 @@ Deploy 同时落盘 `gas_profile.json`，供静态 `EstimateGas` 使用。
 
 - BlockHeight / BlockTime / ContractAddress / Sender：各 1。
 - Log：2。
-- Object.Get / Owner：5；Set：10；Delete：5。
+- Object.ID：0；Object.Get / Owner / Exists：5；Set：10；Delete：5。
 - CreateObject：20；Object.Transfer / Destroy：各 10。
 - Call：10 加实际子树消耗；根调用只计一次子树 Gas。
 
-静态画像覆盖以上直接调用；对象方法在没有完整类型信息时按同名方法识别，可能误计无关方法。函数值间接调用、helper 内部路径、循环放大和动态子调用不保证完整计入。OpenObject/DefaultObject 只构造句柄，没有额外价格。
+静态画像覆盖以上直接调用；对象方法在没有完整类型信息时按同名方法识别，可能误计无关方法。函数值间接调用、helper 内部路径、循环放大和动态子调用不保证完整计入。OpenObject 只构造句柄，没有额外价格。
 
 ## 4. Gas限制与超限处理
 

@@ -11,7 +11,7 @@ import (
 
 	"github.com/lengzhao/vm/artifact/artifacttest"
 	capartifact "github.com/lengzhao/vm/cap/artifact"
-	caphost "github.com/lengzhao/vm/cap/host"
+	capobjects "github.com/lengzhao/vm/cap/objects"
 	capprotocol "github.com/lengzhao/vm/cap/protocol"
 	caprunner "github.com/lengzhao/vm/cap/runner"
 	capstate "github.com/lengzhao/vm/cap/state"
@@ -34,7 +34,7 @@ func TestObjectRPCWritesScopedTransaction(t *testing.T) {
 	s := state.NewMemory()
 	tx, _ := s.Begin(context.Background())
 	defer tx.Rollback()
-	ctx := caphost.WithObjectStore(context.Background(), defaultobject.Bind(tx, "real"))
+	ctx := capobjects.WithObjects(context.Background(), defaultobject.Bind(tx, "real", nil))
 	result, err := New(time.Second*5).Run(ctx, c, caprunner.CallRequest{Function: "F"})
 	if err != nil {
 		t.Fatal(err)
@@ -69,7 +69,7 @@ func TestObjectRPCFailurePreservesConfirmedGas(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer tx.Rollback()
-			ctx := caphost.WithObjectStore(context.Background(), defaultobject.Bind(tx, "real"))
+			ctx := capobjects.WithObjects(context.Background(), defaultobject.Bind(tx, "real", nil))
 			result, err := New(5*time.Second).Run(ctx, c, caprunner.CallRequest{Function: "F"})
 			var ee *capprotocol.ExecutionError
 			if !errors.As(err, &ee) || ee.Code != test.code {
@@ -97,7 +97,7 @@ func TestObjectRPCRejectsMalformedAndUnderchargedFrames(t *testing.T) {
 			s := state.NewMemory()
 			tx, _ := s.Begin(context.Background())
 			defer tx.Rollback()
-			_, err := New(5*time.Second).Run(caphost.WithObjectStore(context.Background(), defaultobject.Bind(tx, "real")), c, caprunner.CallRequest{Function: "F"})
+			_, err := New(5*time.Second).Run(capobjects.WithObjects(context.Background(), defaultobject.Bind(tx, "real", nil)), c, caprunner.CallRequest{Function: "F"})
 			var ee *capprotocol.ExecutionError
 			if !errors.As(err, &ee) || ee.Code != capprotocol.CodeInvalidResponse {
 				t.Fatalf("err=%v", err)
@@ -145,7 +145,7 @@ func TestCancellationClosesLargeObjectReply(t *testing.T) {
 	tx, _ := s.Begin(context.Background())
 	defer tx.Rollback()
 	_ = tx.Set(context.Background(), capstate.StateKey{Contract: "real", Key: "x"}, make([]byte, 64<<10))
-	ctx, cancel := context.WithCancel(caphost.WithObjectStore(context.Background(), defaultobject.Bind(tx, "real")))
+	ctx, cancel := context.WithCancel(capobjects.WithObjects(context.Background(), defaultobject.Bind(tx, "real", nil)))
 	defer cancel()
 	done := make(chan error, 1)
 	go func() { _, err := New(5*time.Second).Run(ctx, c, caprunner.CallRequest{Function: "F"}); done <- err }()
@@ -175,7 +175,7 @@ func TestObjectRPCFinalGasCannotDecrease(t *testing.T) {
 	c := objectScript(t, "read request\necho '{\"version\":4,\"type\":\"object\",\"op\":\"get\",\"key\":\"x\",\"gas\":15}'\nread reply\necho '{\"version\":4,\"ok\":true,\"gas\":14,\"result\":{\"type\":{\"kind\":\"int64\"},\"data\":\"AQAAAAAAAAA=\"}}'\n")
 	tx, _ := state.NewMemory().Begin(context.Background())
 	defer tx.Rollback()
-	_, err := New(5*time.Second).Run(caphost.WithObjectStore(context.Background(), defaultobject.Bind(tx, "contract")), c, caprunner.CallRequest{Function: "F"})
+	_, err := New(5*time.Second).Run(capobjects.WithObjects(context.Background(), defaultobject.Bind(tx, "contract", nil)), c, caprunner.CallRequest{Function: "F"})
 	var ee *capprotocol.ExecutionError
 	if !errors.As(err, &ee) || ee.Code != capprotocol.CodeInvalidResponse {
 		t.Fatal(err)

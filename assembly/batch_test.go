@@ -45,7 +45,7 @@ import (
 )
 
 func Inc() (int64, error) {
-	o := contractapi.DefaultObject()
+	o := contractapi.OpenObject("")
 	v, _, err := o.Get("n")
 	if err != nil {
 		return 0, err
@@ -58,9 +58,9 @@ func Inc() (int64, error) {
 	contractapi.Log("inc", "n", n)
 	return n, nil
 }
-func Read() string { v, _, _ := contractapi.DefaultObject().Get("n"); return string(v) }
+func Read() string { v, _, _ := contractapi.OpenObject("").Get("n"); return string(v) }
 func Need() (int64, error) {
-	v, ok, _ := contractapi.DefaultObject().Get("n")
+	v, ok, _ := contractapi.OpenObject("").Get("n")
 	if !ok {
 		return 0, errors.New("missing")
 	}
@@ -68,19 +68,19 @@ func Need() (int64, error) {
 	return n, nil
 }
 func Fail() error {
-	contractapi.DefaultObject().Set("n", []byte("bad"))
+	contractapi.OpenObject("").Set("n", []byte("bad"))
 	contractapi.Log("bad")
 	return errors.New("business")
 }
 func OOG() int64 {
-	contractapi.DefaultObject().Set("n", []byte("oog"))
+	contractapi.OpenObject("").Set("n", []byte("oog"))
 	for i := 0; i < 100; i++ {
 	}
 	return 1
 }
 func Child(a string) error     { _, err := contractapi.Call(a, "Inc"); return err }
 func ChildFail(a string) error { contractapi.Call(a, "Inc"); return errors.New("parent failed") }
-func Clear() error             { return contractapi.DefaultObject().Delete("n") }
+func Clear() error             { return contractapi.OpenObject("").Delete("n") }
 `
 
 type normalizedItem struct {

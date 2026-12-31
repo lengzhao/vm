@@ -23,24 +23,24 @@ import (
 const typedCodecContract = `package contract
 import "github.com/lengzhao/vm/contractapi"
 type Profile struct { Balance int64; Name string; Scores []int64 }
-func object()contractapi.Object{return contractapi.DefaultObject()}
+func object()contractapi.Object{return contractapi.OpenObject("")}
 func Put(p Profile) error { return contractapi.SetAs(object(),"profile",p) }
-func Read() (Profile,error) { p,_,e:=contractapi.GetAs[Profile](contractapi.DefaultObject(),"profile");return p,e }
+func Read() (Profile,error) { p,_,e:=contractapi.GetAs[Profile](contractapi.OpenObject(""),"profile");return p,e }
 func Echo(p Profile)(Profile,error){if e:=Put(p);e!=nil{return Profile{},e};return p,nil}
 func Relay(a string,p Profile)(Profile,error){return contractapi.CallAs[Profile](a,"Echo",p)}
-func Wrong(a string) (int64,error) {contractapi.DefaultObject().Set("probe",[]byte("bad"));v,_:=contractapi.CallAs[int64](a,"Echo",Profile{});return v,nil}
-func Poison() error {contractapi.DefaultObject().Set("probe",[]byte("bad"));contractapi.Decode[string]([]byte{5,0,0,0,1});return nil}
-func PoisonReturn()error{contractapi.DefaultObject().Set("probe",[]byte("bad"));_,e:=contractapi.Decode[string]([]byte{5,0,0,0,1});return e}
-func Probe() string {b,_,_:=contractapi.DefaultObject().Get("probe");return string(b)}
+func Wrong(a string) (int64,error) {contractapi.OpenObject("").Set("probe",[]byte("bad"));v,_:=contractapi.CallAs[int64](a,"Echo",Profile{});return v,nil}
+func Poison() error {contractapi.OpenObject("").Set("probe",[]byte("bad"));contractapi.Decode[string]([]byte{5,0,0,0,1});return nil}
+func PoisonReturn()error{contractapi.OpenObject("").Set("probe",[]byte("bad"));_,e:=contractapi.Decode[string]([]byte{5,0,0,0,1});return e}
+func Probe() string {b,_,_:=contractapi.OpenObject("").Get("probe");return string(b)}
 func Balance() int64{return -9223372036854775808}
 func RelayBalance(a string)(int64,error){return contractapi.CallAs[int64](a,"Balance")}
-func WrongSigned(a string)(uint64,error){contractapi.DefaultObject().Set("probe",[]byte("bad"));v,_:=contractapi.CallAs[uint64](a,"Balance");return v,nil}
+func WrongSigned(a string)(uint64,error){contractapi.OpenObject("").Set("probe",[]byte("bad"));v,_:=contractapi.CallAs[uint64](a,"Balance");return v,nil}
 type Other struct{Balance int64;Label string;Scores []int64}
-func WrongShape(a string)(Other,error){contractapi.DefaultObject().Set("probe",[]byte("bad"));v,_:=contractapi.CallAs[Other](a,"Echo",Profile{});return v,nil}
-func Corrupt()error{contractapi.DefaultObject().Set("profile",[]byte{255});contractapi.GetAs[Profile](contractapi.DefaultObject(),"profile");return nil}
-func CodecOOG()error{contractapi.DefaultObject().Set("probe",[]byte("bad"));contractapi.Encode(string(make([]byte,50000)));return nil}
-func TooLarge()error{contractapi.DefaultObject().Set("probe",[]byte("bad"));contractapi.Encode(string(make([]byte,65537)));return nil}
-func Unsupported()error{type Private struct{hidden int64};contractapi.DefaultObject().Set("probe",[]byte("bad"));contractapi.Encode(Private{});return nil}
+func WrongShape(a string)(Other,error){contractapi.OpenObject("").Set("probe",[]byte("bad"));v,_:=contractapi.CallAs[Other](a,"Echo",Profile{});return v,nil}
+func Corrupt()error{contractapi.OpenObject("").Set("profile",[]byte{255});contractapi.GetAs[Profile](contractapi.OpenObject(""),"profile");return nil}
+func CodecOOG()error{contractapi.OpenObject("").Set("probe",[]byte("bad"));contractapi.Encode(string(make([]byte,50000)));return nil}
+func TooLarge()error{contractapi.OpenObject("").Set("probe",[]byte("bad"));contractapi.Encode(string(make([]byte,65537)));return nil}
+func Unsupported()error{type Private struct{hidden int64};contractapi.OpenObject("").Set("probe",[]byte("bad"));contractapi.Encode(Private{});return nil}
 func SlowEcho(p Profile)(Profile,error){for i:=0;i<10;i++{};return Echo(p)}
 func RelaySlow(a string,p Profile)(Profile,error){return contractapi.CallAs[Profile](a,"SlowEcho",p)}
 `

@@ -102,24 +102,24 @@ func (s *callSession) runChecked(ctx context.Context, contract *capartifact.Arti
 	if f.readOnly {
 		tx = viewState{s}
 	}
-	object := defaultobject.Bind(tx, caphost.Address(address))
-	ctx = caphost.WithObjectStore(ctx, object)
-	var objects capobjects.ObjectSession
+	var named capobjects.ObjectSession
 	if s.engine.deps.Objects != nil {
 		scope := capobjects.ObjectScope{Contract: caphost.Address(address)}
 		if cc.Sender != nil {
 			scope.Sender = *cc.Sender
 		}
-		objects = s.engine.deps.Objects.Bind(tx, scope)
-		if objects == nil {
+		named = s.engine.deps.Objects.Bind(tx, scope)
+		if named == nil {
 			return nil, s.fail(stateError(fmt.Errorf("object service returned nil session")))
 		}
-		if f.readOnly {
-			objects = viewObjects{objects, s}
-		}
-		ctx = capobjects.WithObjects(ctx, objects)
-		defer objects.Close()
 	}
+	objects := defaultobject.Bind(tx, caphost.Address(address), named)
+	defer objects.Close()
+	if f.readOnly {
+		objects = viewObjects{objects, s}
+	}
+	ctx = capobjects.WithObjects(ctx, objects)
+	ctx = callcontext.WithFrameAddress(ctx, caphost.Address(address))
 	ctx = capcall.WithContractCaller(ctx, f)
 	ctx = callcontext.WithCallContext(ctx, cc)
 	ctx = callcontext.WithGasLimit(ctx, f.limit)
@@ -130,14 +130,13 @@ func (s *callSession) runChecked(ctx context.Context, contract *capartifact.Arti
 	if err == nil && ctx.Err() != nil {
 		err = stateError(ctx.Err())
 	}
-	if err == nil && object.Err() != nil {
-		err = stateError(object.Err())
-	}
-	if err == nil && objects != nil && objects.Err() != nil {
-		if business, ok := objects.Err().(*capprotocol.ExecutionError); ok && business.Code == capobjects.CodeObjectFailure {
-			err = business
-		} else {
-			err = stateError(objects.Err())
+	if err == nil {
+		if objectErr := objects.Err(); objectErr != nil {
+			if failure, ok := objectErr.(*capprotocol.ExecutionError); ok && (failure.Code == capobjects.CodeObjectFailure || failure.Code == capprotocol.CodeInvalidResponse) {
+				err = failure
+			} else {
+				err = stateError(objectErr)
+			}
 		}
 	}
 	if result == nil {
@@ -241,9 +240,9 @@ func (f *callFrame) Call(ctx context.Context, req capcall.CrossCallRequest) (*ca
 		return nil, s.violation()
 	}
 	childCC := *f.cc
-	sender, address := caphost.Address(f.address), caphost.Address(req.Address)
+	sender := caphost.Address(f.address)
 	childCC.Sender = &sender
-	childCC.ContractAddress = &address
+
 	childCC.GasLimit = &remaining
 	stack := append(append([]string(nil), f.stack...), req.Address)
 	result, err := s.runChecked(childCtx, contract.Artifact, req.Address, req.Function, valueArgs(req.Args), &childCC, stack, call)
@@ -300,7 +299,7 @@ type viewObjects struct {
 
 func (v viewObjects) Apply(ctx context.Context, c capobjects.ObjectCommand) (capobjects.ObjectReply, error) {
 	switch c.Op {
-	case "get", "owner":
+	case "get", "owner", "exists":
 		return v.ObjectSession.Apply(ctx, c)
 	default:
 		return capobjects.ObjectReply{}, v.s.violation()

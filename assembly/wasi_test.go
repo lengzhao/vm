@@ -75,15 +75,15 @@ func Add(a, b int64) int64 { return a + b }
 func Width() int64         { return strconv.IntSize }
 func Write(v string) error {
 	contractapi.Log("write", "v", v)
-	return contractapi.DefaultObject().Set("value", []byte(v))
+	return contractapi.OpenObject("").Set("value", []byte(v))
 }
-func Read() string { v, _, _ := contractapi.DefaultObject().Get("value"); return string(v) }
+func Read() string { v, _, _ := contractapi.OpenObject("").Get("value"); return string(v) }
 func FailedWrite() error {
-	contractapi.DefaultObject().Set("value", []byte("bad"))
+	contractapi.OpenObject("").Set("value", []byte("bad"))
 	return errors.New("failure")
 }
 func OOGWrite() int64 {
-	contractapi.DefaultObject().Set("value", []byte("oog"))
+	contractapi.OpenObject("").Set("value", []byte("oog"))
 	for i := 0; i < 100; i++ {
 	}
 	return 1

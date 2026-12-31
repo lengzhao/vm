@@ -20,11 +20,11 @@ result, err := contractapi.Call(targetAddress, "Read")
 
 - 根帧算第一层，默认最多 8 层；`assembly.Options.MaxCallDepth` / `execution/default.config.maxCallDepth` 可设为 1–32，0 使用默认值。
 - 调用栈中已存在的地址不能再次进入，包含自调用和 A→B→A；B 返回后再顺序调用 B 允许。
-- 子帧的 Sender 为直接调用合约的真实地址，ContractAddress 为真实目标；不使用父帧可覆盖的展示地址充当发送者或存储命名空间。
+- 子帧的 Sender 为直接调用合约的真实地址，ContractAddress 为真实目标；根帧和子帧都由执行内核绑定实际地址。
 - 区块高度/时间沿用最外层值快照，继承根调用截止时间；自定义 Runner 传入新的 context 也不能脱离根调用取消。进程 Runner 自身更短的超时仍生效。
 - 整链最多 1024 个跨合约调用；每个子调用 binary 结果最多 64 KiB，整链事件 JSON 编码累计最多 1 MiB。保留每进程 1024 次宿主请求、stdout/stderr 各 1 MiB、宿主回复累计 1 MiB 等限制。
 
-默认 Object 的字段命名空间始终绑定当前实际执行地址。Call 是一个独立的 `capcall.ContractCaller` 能力，和 ObjectStore 一起按帧注入 Runner context；它们不暴露 Commit/Rollback，不注册成全局共享插件。
+默认 Object 的字段命名空间始终绑定当前实际执行地址。Call 是一个独立的 `capcall.ContractCaller` 能力，和 ObjectSession 一起按帧注入 Runner context；它们不暴露 Commit/Rollback，不注册成全局共享插件。
 
 ## 共享 Gas
 

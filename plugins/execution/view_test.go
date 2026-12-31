@@ -2,6 +2,7 @@ package execution_test
 
 import (
 	"context"
+	"fmt"
 	"testing"
 
 	binary "github.com/lengzhao/binary"
@@ -31,14 +32,17 @@ func (p *probe) Get(ctx context.Context, a string) (*contract.Contract, error) {
 func (p *probe) Run(ctx context.Context, _ *artifact.Artifact, _ runner.CallRequest) (*runner.CallResult, error) {
 	p.runs++
 	r := &runner.CallResult{Type: binary.Schema{Kind: "int64"}, Data: make([]byte, 8), GasConsumed: 12}
-	o, _ := host.ObjectStoreFromContext(ctx)
+	o, _ := objects.ObjectsFromContext(ctx)
 	switch p.mode {
 	case "read":
-		_, _, _ = o.Get(ctx, "x")
+		if r, e := o.Apply(ctx, objects.ObjectCommand{Op: "exists"}); e != nil || !r.Exists {
+			return nil, fmt.Errorf("default exists: %v %v", r, e)
+		}
+		_, _ = o.Apply(ctx, objects.ObjectCommand{Op: "get", Key: "x"})
 	case "set":
-		_ = o.Set(ctx, "x", []byte("changed"))
+		_, _ = o.Apply(ctx, objects.ObjectCommand{Op: "set", Key: "x", Value: []byte("changed")})
 	case "delete":
-		_ = o.Delete(ctx, "x")
+		_, _ = o.Apply(ctx, objects.ObjectCommand{Op: "delete", Key: "x"})
 	case "event":
 		r.Events = []host.Event{{}}
 	case "transfer", "create", "destroy":
@@ -54,7 +58,7 @@ func (p *probe) Run(ctx context.Context, _ *artifact.Artifact, _ runner.CallRequ
 			_, _ = c.Call(ctx, q)
 			r.GasConsumed += q.GasConsumed
 		} else if p.mode == "writeView" {
-			_ = o.Set(ctx, "x", []byte("changed"))
+			_, _ = o.Apply(ctx, objects.ObjectCommand{Op: "set", Key: "x", Value: []byte("changed")})
 		}
 	}
 	return r, nil

@@ -190,7 +190,7 @@
 
 ### 第七批验收记录：C2 完成
 
-- 新增 contractapi.DefaultObject().Get/Set/Delete，按实际 ExecutionRequest.Address 绑定默认对象字段；返回字节与存在标志，隔离合约命名空间，不扩大 Host 接口。ObjectStore 只暴露字段读写，Runner 无地址选择与提交能力。
+- 新增 contractapi.OpenObject("").Get/Set/Delete，按实际 ExecutionRequest.Address 绑定默认对象字段；返回字节与存在标志，隔离合约命名空间，不扩大 Host 接口。ObjectSession 统一处理默认对象和普通对象，Runner 无地址选择与提交能力。
 - Engine 注入 StateStore，每次执行获取独立事务；仅成功结果且 Gas 验证通过后提交。业务失败、panic、OOG、取消/超时、空响应、宿主错误及提交冲突均回滚，失败结果清除 Data/Events。原生与根包 DryRun 都执行后回滚，不发布本次事件；回滚错误与原错误合并。
 - ProcessRunner 接入协议 v2 的逐行双向宿主调用，保留 stdout/stderr 各 1 MiB 限制，另限制累计回复 1 MiB、1024 次宿主调用、UTF-8 字段名 1024 字节与单值 64 KiB。Get/Set/Delete 固定扣 5/10/5 Gas，宿主检查消息与最终 Gas 下界及上限。
 - 审查发现并由失败测试复现：后代保留 stdin 读端时，取消不能解除同步大消息写入。现通过 context.AfterFunc 主动关闭输入写端，补齐初始大请求与大字段回复的取消回归，保留独立子进程启动同步和取消预算。
@@ -206,7 +206,7 @@
 - 按用户确认的简化方案，将最外层 Begin 返回的事务当作整链临时 store；所有嵌套帧读写同一份覆盖，只有最外层成功后一次性原子 Commit，失败/DryRun 直接丢弃。不增加保存点、嵌套提交或逐键补偿写入。
 - 新增 contractapi.Call(address,function,args...) 与 core.ContractCaller 作用域能力；目标加载与产物校验不绕过。子失败粘性保留，调用方忽略 error 也不能提交；本地参数编码/通道错误同样阻止入口成功响应。
 - 父报告调用点已用 Gas，子仅获得剩余额度，子树实际消耗计入父 runtime，根计量一次。固定 Call 成本 10，验证累计下界、剩余量、最终少报和 uint64 溢出；零或不足入口的剩余预算不变成无限额。
-- 默认深度 8（根为第 1 层），配置范围 1–32；禁止栈内自调用及 A→B→A，已返回地址可顺序重调。子 Sender 是真实直接调用合约，目标 ContractAddress 及存储命名空间不可被父展示地址覆盖；沿用根区块快照与取消/截止时间。
+- 默认深度 8（根为第 1 层），配置范围 1–32；禁止栈内自调用及 A→B→A，已返回地址可顺序重调。子 Sender 是真实直接调用合约，目标 ContractAddress 及存储命名空间由当前帧确定；沿用根区块快照与取消/截止时间。
 - Call 在调用点移交父事件前缀，按前缀/子树/后续事件拼接。整链跨调用最多 1024 次，事件编码累计 1 MiB，子结果 JSON 最多 64 KiB；保留每进程消息和回复预算、取消关闭 stdin。
 - 协议 3、contractapi-v3-call / go-gas-v3-call、pipeline-v13-cross-contract、go-development-v3-call / go-deterministic-v3-call；ABI/Profile schema 保持 1，内嵌/缓存/清单纳入 Call 源码。旧产物需重编译部署。新增 CALL_FAILURE / CALL_DEPTH_EXCEEDED / REENTRANCY 错误分类。
 - 新增 17 个测试函数，覆盖临时写入可见、父子统一发布/丢弃、忽略失败、DryRun、事件顺序、大整数转发、上下文与 Sender、8/9 层边界、直接/间接重入、顺序重调、严格确定性回放、Gas 精确一次/预算/少报/溢出、资源上限、子调用取消、畸形消息与本地编码错误。
@@ -279,7 +279,7 @@
 
 - 按用户批准的模型，新增 ObjectService/ObjectSession 与独立 ObjectAuthorizer 窄接口；objects/transactional、objects/owner、engine/objects 为可选插件，默认 Engine、core.Engine/Runner/StateStore 契约保持原样。engine/objects 经 engine/components 取得现有依赖，保留事务执行与 DryRun 能力，可组合有序/恢复调度器。
 - 合约新增 CreateObject/OpenObject 与 Owner/Transfer/Destroy；对象归属绑定实际执行地址，创建 owner 为宿主解析 Sender。所属合约内可读，owner 可写、删字段、转移和销毁；子调用主体为调用合约，不继承根账户。根 Sender 的真实性由嵌入宿主负责，不声称完成签名认证、共享授权或资产标准。
-- 元数据、owner 和字段在同一保留状态键中提交，非 UTF-8 前缀阻断 DefaultObject 访问；同对象冲突会触发重新执行和重新鉴权。销毁保留墓碑，禁止 ID 复用。每对象128字段、编码记录1MiB；ID为1–128字节UTF-8、owner1–256字节，字段/值及每帧调用/回复上限保留。新操作有宿主最低 Gas 校验；帧能力关闭，服务错误锁存。
+- 元数据、owner 和字段在同一保留状态键中提交，非 UTF-8 前缀阻断 默认对象 访问；同对象冲突会触发重新执行和重新鉴权。销毁保留墓碑，禁止 ID 复用。每对象128字段、编码记录1MiB；ID为1–128字节UTF-8、owner1–256字节，字段/值及每帧调用/回复上限保留。新操作有宿主最低 Gas 校验；帧能力关闭，服务错误锁存。
 - OBJECT_FAILURE 明确区分对象业务拒绝和存储故障：业务拒绝失败本次调用并形成批次失败项，存储/取消/未知基础设施异常仍停止。状态与 owner/墓碑沿用同一事务和持久回执边界；调用树失败、OOG、DryRun 回滚，重启后的中断批次可续跑并重放。
 - 新增9个测试函数（含表驱动与真实严格合约）：覆盖所有权生命周期、合约隔离、默认键隔离、MVCC冲突/回滚、输入副本/取消、字段/记录额度、关闭/损坏记录/缺失Sender、SDK编码和Gas、宿主低报Gas/伪造owner/禁用服务、最小能力包装插件和preset，以及子调用身份、父失败、OOG、DryRun、转移后过期写重执行鉴权、实际bbolt中断前缀/重开续跑/完成重放。独立审查发现合法NUL ID被SDK哨兵排除，先失败测试后改用独立owned标志修复，最终增量复核无明确剩余P1/P2。
 - 最终功能代码固定后，显式启用Docker的全量普通测试、全量race（assembly 227.917秒）、go vet、git diff --check均通过，无vm-d1容器残留；未修改超时预算或增加依赖。

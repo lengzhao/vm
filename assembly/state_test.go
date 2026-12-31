@@ -43,7 +43,7 @@ func TestEngineAcceptsBeginOnlyStatePlugin(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer rt.Stop(ctx)
-	c, err := rt.App().Compile(ctx, `package main;import "github.com/lengzhao/vm/contractapi";func F()error{return contractapi.DefaultObject().Set("x",[]byte("y"))}`)
+	c, err := rt.App().Compile(ctx, `package main;import "github.com/lengzhao/vm/contractapi";func F()error{return contractapi.OpenObject("").Set("x",[]byte("y"))}`)
 	if err != nil {
 		t.Fatal(err)
 	}

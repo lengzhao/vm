@@ -14,7 +14,7 @@ func TestDefaultObjectRPCAndGas(t *testing.T) {
 	replies := `{"version":4,"ok":true,"exists":true,"value":"dmFsdWU="}` + "\n" + `{"version":4,"ok":true,"exists":false,"value":null}` + "\n" + `{"version":4,"ok":true,"exists":false,"value":null}` + "\n"
 	var output bytes.Buffer
 	initObjectIO(strings.NewReader(replies), &output)
-	object := DefaultObject()
+	object := OpenObject("")
 	value, exists, err := object.Get("field")
 	if err != nil || !exists || string(value) != "value" {
 		t.Fatalf("Get=%q %v %v", value, exists, err)
@@ -44,20 +44,20 @@ func TestObjectRejectsMalformedRepliesAndLimits(t *testing.T) {
 		var output bytes.Buffer
 		initObjectIO(strings.NewReader(reply+"\n"), &output)
 		initGas(0)
-		if _, _, err := DefaultObject().Get("field"); err == nil {
+		if _, _, err := OpenObject("").Get("field"); err == nil {
 			t.Fatalf("accepted %s", reply)
 		}
 	}
 	var output bytes.Buffer
 	initObjectIO(strings.NewReader(""), &output)
 	initGas(0)
-	if err := DefaultObject().Set("field", make([]byte, protocol.MaxObjectValueBytes+1)); err == nil {
+	if err := OpenObject("").Set("field", make([]byte, protocol.MaxObjectValueBytes+1)); err == nil {
 		t.Fatal("large value accepted")
 	}
-	if _, _, err := DefaultObject().Get(strings.Repeat("x", protocol.MaxObjectKeyBytes+1)); err == nil {
+	if _, _, err := OpenObject("").Get(strings.Repeat("x", protocol.MaxObjectKeyBytes+1)); err == nil {
 		t.Fatal("large key accepted")
 	}
-	if _, _, err := DefaultObject().Get(string([]byte{255})); err == nil {
+	if _, _, err := OpenObject("").Get(string([]byte{255})); err == nil {
 		t.Fatal("invalid utf8 key accepted")
 	}
 	if output.Len() != 0 {

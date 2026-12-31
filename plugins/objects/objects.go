@@ -17,7 +17,7 @@ import (
 const MaxRecordBytes = 1 << 20
 const MaxFields = 128
 
-// Reserved keys are unreachable through DefaultObject's UTF-8 field API.
+// Reserved keys are unreachable through the default object's UTF-8 field API.
 const keyPrefix = "\xffvm/objects/v1/"
 
 type record struct {
@@ -40,10 +40,10 @@ func (OwnerPolicy) Authorize(ctx context.Context, s capobjects.ObjectScope, owne
 	if s.Contract == "" {
 		return objectError("object contract required")
 	}
-	if op == "get" || op == "owner" {
+	if op == "get" || op == "owner" || op == "exists" {
 		return nil
 	}
-	if s.Sender == "" || s.Sender != owner {
+	if owner != s.Contract && (s.Sender == "" || s.Sender != owner) {
 		return objectError("object owner authorization denied")
 	}
 	return nil
@@ -94,7 +94,7 @@ func (s *session) Apply(ctx context.Context, c capobjects.ObjectCommand) (out ca
 		return out, objectError("invalid object input or resource limit")
 	}
 	switch c.Op {
-	case "create", "owner", "transfer", "destroy":
+	case "create", "owner", "exists", "transfer", "destroy":
 		if c.Key != "" {
 			return out, objectError("unexpected object key")
 		}
@@ -126,6 +126,10 @@ func (s *session) Apply(ctx context.Context, c capobjects.ObjectCommand) (out ca
 				return out, fmt.Errorf("invalid object fields")
 			}
 		}
+	}
+	if c.Op == "exists" {
+		out.Exists = exists && !r.Deleted
+		return out, s.policy.Authorize(ctx, s.scope, r.Owner, c.Op)
 	}
 	if c.Op == "create" {
 		if exists {

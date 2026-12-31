@@ -26,11 +26,11 @@ import (
 )
 
 func Read() (ReadResult, error) {
-	v, ok, err := contractapi.DefaultObject().Get("x")
+	v, ok, err := contractapi.OpenObject("").Get("x")
 	return ReadResult{string(v), ok}, err
 }
 func Child(v string) (string, error) {
-	if err := contractapi.DefaultObject().Set("x", []byte(v)); err != nil {
+	if err := contractapi.OpenObject("").Set("x", []byte(v)); err != nil {
 		return "", err
 	}
 	contractapi.Log("child")
@@ -51,14 +51,14 @@ func Info(v string) InfoResult {
 	return InfoResult{contractapi.Sender(), contractapi.ContractAddress(), contractapi.BlockHeight(), contractapi.BlockTime()}
 }
 func Relay(next string, fn string, v string) (string, error) {
-	contractapi.DefaultObject().Set("x", []byte("parent"))
+	contractapi.OpenObject("").Set("x", []byte("parent"))
 	contractapi.Log("before")
 	data, err := contractapi.Call(next, fn, v)
 	contractapi.Log("after")
 	return string(data), err
 }
 func Ignore(next string, fn string, v string) string {
-	contractapi.DefaultObject().Set("x", []byte("ignored"))
+	contractapi.OpenObject("").Set("x", []byte("ignored"))
 	contractapi.Call(next, fn, v)
 	return "ignored error"
 }
@@ -185,7 +185,7 @@ func TestCrossContractFailuresDiscardEntireTemporaryStore(t *testing.T) {
 }
 func TestCrossContractSenderAndBlockSnapshot(t *testing.T) {
 	e, a, b := deployCrossPair(t)
-	result, err := e.Execute(context.Background(), capexecution.ExecutionRequest{Address: a, Function: "Relay", CallContext: &CallContext{Sender: AddressPtr("origin"), ContractAddress: AddressPtr("display"), BlockHeight: Uint64Ptr(42), BlockTime: Uint64Ptr(99)}, Args: []any{b, "Info", ""}})
+	result, err := e.Execute(context.Background(), capexecution.ExecutionRequest{Address: a, Function: "Relay", CallContext: &CallContext{Sender: AddressPtr("origin"), BlockHeight: Uint64Ptr(42), BlockTime: Uint64Ptr(99)}, Args: []any{b, "Info", ""}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -211,7 +211,7 @@ func TestCrossContractDepthBoundary(t *testing.T) {
 import "github.com/lengzhao/vm/contractapi"
 
 func Chain(path string) (string, error) {
-	contractapi.DefaultObject().Set("x", []byte("chain"))
+	contractapi.OpenObject("").Set("x", []byte("chain"))
 	if path == "" {
 		return "done", nil
 	}
@@ -226,7 +226,7 @@ func Chain(path string) (string, error) {
 	return "done", err
 }
 func Read() (ReadResult, error) {
-	v, ok, err := contractapi.DefaultObject().Get("x")
+	v, ok, err := contractapi.OpenObject("").Get("x")
 	return ReadResult{string(v), ok}, err
 }
 
@@ -342,12 +342,12 @@ func TestIgnoredLocalCallEncodingFailureDiscardsStore(t *testing.T) {
 import "github.com/lengzhao/vm/contractapi"
 
 func F() int64 {
-	contractapi.DefaultObject().Set("x", []byte("bad"))
+	contractapi.OpenObject("").Set("x", []byte("bad"))
 	contractapi.Call("child", "F", complex(1, 2))
 	return 7
 }
 func Read() (ReadResult, error) {
-	v, ok, err := contractapi.DefaultObject().Get("x")
+	v, ok, err := contractapi.OpenObject("").Get("x")
 	return ReadResult{string(v), ok}, err
 }
 

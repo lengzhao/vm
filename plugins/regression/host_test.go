@@ -6,10 +6,9 @@ import (
 
 func TestMemoryHost(t *testing.T) {
 	h := &MemoryHost{
-		Height:   10,
-		Time:     1700000000,
-		From:     "sender",
-		Contract: "contract",
+		Height: 10,
+		Time:   1700000000,
+		From:   "sender",
 	}
 
 	if h.BlockHeight() != 10 {

@@ -51,17 +51,17 @@ func TestEffectSurface(t *testing.T) {
 func TestViewEffects(t *testing.T) {
 	for _, tc := range []struct{ name, body, helpers, want string }{
 		{"direct", `s.Log("x")`, "", "Log (event)"},
-		{"indirect", "a()", `func a(){b()};func b(){s.DefaultObject().Set("k",nil)}`, "a@5:10 -> b@5:24 -> Object.Set"},
-		{"branch", `if false{s.DefaultObject().Delete("k")}`, "", "Object.Delete"},
+		{"indirect", "a()", `func a(){b()};func b(){s.OpenObject("").Set("k",nil)}`, "a@5:10 -> b@5:24 -> Object.Set"},
+		{"branch", `if false{s.OpenObject("").Delete("k")}`, "", "Object.Delete"},
 		{"cycle", "a()", `func a(){b();s.Log("x")};func b(){a()}`, "a@5:14 -> Log"},
 		{"mutual", "b()", `func a(){b();s.Log("x")};func b(){a()}`, " -> a@5:14 -> Log"},
 		{"function", `f:=s.Log;f("x")`, "", "dynamic call"},
-		{"interface", `var o interface{Destroy()error}=s.DefaultObject();o.Destroy()`, "", "unknown effect"},
-		{"deferred", `defer s.DefaultObject().Transfer("x")`, "", "asset transfer"},
-		{"generic", `s.SetAs[int](s.DefaultObject(),"x",1)`, "", "SetAs"},
+		{"interface", `var o interface{Destroy()error}=s.OpenObject("");o.Destroy()`, "", "unknown effect"},
+		{"deferred", `defer s.OpenObject("").Transfer("x")`, "", "asset transfer"},
+		{"generic", `s.SetAs[int](s.OpenObject(""),"x",1)`, "", "SetAs"},
 		{"call", `s.Call("a","f")`, "", "writable call"},
 		{"iterator", "for range iter{}", `func iter(yield func()bool){s.Log("x")}`, "dynamic iterator"},
-		{"read", `o:=s.DefaultObject();o.Get("x");s.GetAs[int](o,"k");_ = len(s.Sender());a()`, `func a(){b()};func b(){a()};func Write(){s.Log("x")}`, ""},
+		{"read", `o:=s.OpenObject("");o.ID();o.Exists();o.Get("x");s.GetAs[int](o,"k");_ = len(s.Sender());a()`, `func a(){b()};func b(){a()};func Write(){s.Log("x")}`, ""},
 		{"shadow", `var s local;s.Log()`, "type local struct{};func(local)Log(){}", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

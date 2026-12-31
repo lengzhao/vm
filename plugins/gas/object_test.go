@@ -7,7 +7,7 @@ import (
 func TestObjectMethodGasProfile(t *testing.T) {
 	profile, err := BuildGasProfile(`package main
  import api "github.com/lengzhao/vm/contractapi"
- func F(){o:=api.DefaultObject();o.Get("x");o.Set("x",nil);api.DefaultObject().Delete("x")}`)
+ func F(){o:=api.OpenObject("");o.Get("x");o.Set("x",nil);api.OpenObject("").Delete("x")}`)
 	if err != nil {
 		t.Fatal(err)
 	}

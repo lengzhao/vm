@@ -12,10 +12,10 @@ type Profile struct {
     Scores []int64
 }
 func Put(p Profile) error {
-    return contractapi.SetAs(contractapi.DefaultObject(), "profile:v1", p)
+    return contractapi.SetAs(contractapi.OpenObject(""), "profile:v1", p)
 }
 func Read() (Profile, error) {
-    p, _, err := contractapi.GetAs[Profile](contractapi.DefaultObject(), "profile:v1")
+    p, _, err := contractapi.GetAs[Profile](contractapi.OpenObject(""), "profile:v1")
     return p, err
 }
 func Relay(address string) (Profile, error) {

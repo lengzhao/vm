@@ -91,10 +91,6 @@ func (e *Kernel) runTransaction(ctx context.Context, req capexecution.ExecutionR
 		snapshot := *cc
 		cc = &snapshot
 	}
-	if cc.ContractAddress == nil {
-		a := caphost.Address(req.Address)
-		cc.ContractAddress = &a
-	}
 	resolved := callcontext.Resolve(cc)
 	var meter capgas.GasMetering
 	if e.options.EnableGasMetering {
@@ -124,9 +120,6 @@ func (e *Kernel) runTransaction(ctx context.Context, req capexecution.ExecutionR
 	}
 	if resolved.SenderSet {
 		cc.Sender = &resolved.Sender
-	}
-	if resolved.ContractSet {
-		cc.ContractAddress = &resolved.Contract
 	}
 	if resolved.GasLimitSet {
 		cc.GasLimit = &resolved.GasLimit

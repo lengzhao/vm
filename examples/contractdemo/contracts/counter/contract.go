@@ -1,4 +1,4 @@
-// Package counter persists state through DefaultObject, never package globals.
+// Package counter persists state through OpenObject(""), never package globals.
 package counter
 
 import (
@@ -9,7 +9,7 @@ import (
 )
 
 func Read() (int64, error) {
-	value, exists, err := contractapi.DefaultObject().Get("count")
+	value, exists, err := contractapi.OpenObject("").Get("count")
 	if err != nil || !exists {
 		return 0, err
 	}
@@ -28,7 +28,7 @@ func Increment(delta int64) (int64, error) {
 		return 0, errors.New("counter overflow")
 	}
 	value += delta
-	if err := contractapi.DefaultObject().Set("count", []byte(strconv.FormatInt(value, 10))); err != nil {
+	if err := contractapi.OpenObject("").Set("count", []byte(strconv.FormatInt(value, 10))); err != nil {
 		return 0, err
 	}
 	contractapi.Log("Incremented", "value", value)

@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"github.com/lengzhao/vm/cap/objects"
 	"strconv"
 	"strings"
 	"testing"
@@ -27,11 +28,11 @@ func TestCrossCallSharesTemporaryStore(t *testing.T) {
 			store := &faultStore{StateStore: base}
 			sentinel := errors.New("child failed")
 			d := &depsStub{run: func(ctx context.Context) (*caprunner.CallResult, error) {
-				o, _ := caphost.ObjectStoreFromContext(ctx)
-				_ = o.Set(ctx, "x", []byte("pending"))
+				o, _ := objects.ObjectsFromContext(ctx)
+				_, _ = o.Apply(ctx, objects.ObjectCommand{Op: "set", Key: "x", Value: []byte("pending")})
 				cc, _ := capcall.ContractCallerFromContext(ctx)
 				contextValue, _ := callcontext.CallContextFrom(ctx)
-				if *contextValue.ContractAddress == "root" {
+				if callcontext.FrameAddress(ctx) == "root" {
 					child, err := cc.Call(ctx, capcall.CrossCallRequest{Address: "child", Function: "F", GasConsumed: 20, Events: []caphost.Event{{Name: "before"}}})
 					if fail {
 						if err == nil {
@@ -95,10 +96,9 @@ func TestCallDepthReentrancyAndSharedBudget(t *testing.T) {
 			runs := 0
 			d := &depsStub{run: func(ctx context.Context) (*caprunner.CallResult, error) {
 				runs++
-				cc, _ := callcontext.CallContextFrom(ctx)
-				address := string(*cc.ContractAddress)
-				o, _ := caphost.ObjectStoreFromContext(ctx)
-				_ = o.Set(ctx, "x", []byte(address))
+				address := string(callcontext.FrameAddress(ctx))
+				o, _ := objects.ObjectsFromContext(ctx)
+				_, _ = o.Apply(ctx, objects.ObjectCommand{Op: "set", Key: "x", Value: []byte(address)})
 				n, _ := strconv.Atoi(address)
 				if mode == "success" && n == 7 {
 					return &caprunner.CallResult{Data: []byte{1, 0, 0, 0, 0, 0, 0, 0}, Type: binary.Schema{Kind: "int64"}, GasConsumed: 11}, nil
@@ -153,8 +153,7 @@ func TestCrossCallLimitsAndUnderreportedGas(t *testing.T) {
 			base := state.NewMemory()
 			store := &faultStore{StateStore: base}
 			d := &depsStub{run: func(ctx context.Context) (*caprunner.CallResult, error) {
-				cc, _ := callcontext.CallContextFrom(ctx)
-				if *cc.ContractAddress == "child" {
+				if callcontext.FrameAddress(ctx) == "child" {
 					return &caprunner.CallResult{Data: []byte{1, 0, 0, 0, 0, 0, 0, 0}, Type: binary.Schema{Kind: "int64"}, GasConsumed: 11}, nil
 				}
 				caller, _ := capcall.ContractCallerFromContext(ctx)
@@ -199,8 +198,7 @@ func TestCrossCallCannotDetachRootCancellation(t *testing.T) {
 	store := &faultStore{StateStore: state.NewMemory()}
 	entered := make(chan struct{})
 	d := &depsStub{run: func(ctx context.Context) (*caprunner.CallResult, error) {
-		cc, _ := callcontext.CallContextFrom(ctx)
-		if *cc.ContractAddress == "child" {
+		if callcontext.FrameAddress(ctx) == "child" {
 			close(entered)
 			<-ctx.Done()
 			return nil, ctx.Err()

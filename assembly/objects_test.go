@@ -30,6 +30,11 @@ import (
 	"github.com/lengzhao/vm/contractapi"
 )
 
+func Exists(id string) (bool, error) {
+	o := contractapi.OpenObject(id)
+	if o.ID() != id { return false, errors.New("wrong ID") }
+	return o.Exists()
+}
 func Create(id string) error     { _, e := contractapi.CreateObject(id); return e }
 func Put(id, value string) error { return contractapi.OpenObject(id).Set("k", []byte(value)) }
 func Read(id string) (string, error) {
@@ -102,6 +107,19 @@ func TestOwnedObjectsRealExecutionRecoveryAndAuthorization(t *testing.T) {
 		}
 		return v
 	}
+	check := func(id string, want bool) {
+		t.Helper()
+		if v := run(req(a, "bob", "Exists", id), false); string(v.Data) != encoded(t, want) {
+			t.Fatalf("Exists(%q) want %v got %v", id, want, v.Data)
+		}
+	}
+	check("", true)
+	check("temp", false)
+	run(req(a, "alice", "Create", "temp"), false)
+	check("temp", true)
+	run(req(a, "alice", "Destroy", "temp"), false)
+	check("temp", false)
+	run(req(a, "alice", "Create", "temp"), true)
 	run(req(a, "alice", "Create", "x"), false)
 	run(req(a, "alice", "Put", "x", "good"), false)
 	run(req(a, "bob", "Ignore", "x"), true)

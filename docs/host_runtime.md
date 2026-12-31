@@ -27,18 +27,16 @@ type Host interface {
     BlockHeight() uint64
     BlockTime() uint64
     Sender() Address
-    ContractAddress() Address
     Log(eventName string, keyValues ...any)
 }
 
-// 状态读写通过独立 caphost.ObjectStore 注入 Runner，不扩大 Host 接口。
+// 状态读写通过独立 capobjects.ObjectSession 注入 Runner，不扩大 Host 接口。
 
 // 指针字段区分「未设置」与零值（例如 BlockHeight=0）
 type CallContext struct {
     Host            Host
     GasLimit        *uint64
     Sender          *Address
-    ContractAddress *Address
     BlockHeight     *uint64
     BlockTime       *uint64
 }
@@ -58,7 +56,7 @@ BlockTime() uint64
 Sender() string
 ContractAddress() string
 Log(eventName string, keyValues ...any)
-DefaultObject() Object // Get / Set / Delete，见 object_runtime.md
+OpenObject(id string) Object // 空 ID 选择默认对象，支持 ID / Exists / Get / Set / Delete / Owner，见 object_runtime.md
 Call(address, function string, args ...any) ([]byte, error)
 
 ```
@@ -67,7 +65,8 @@ Call(address, function string, args ...any) ([]byte, error)
 |------|-----|------|
 | BlockHeight / BlockTime / Sender / ContractAddress | 1 | 已实现 |
 | Log | 2 | 已实现 |
-| DefaultObject().Get / Set / Delete | 5 / 10 / 5 | 已实现 |
+| Object.ID / Object.Exists | 0 / 5 | 默认对象与普通对象 |
+| OpenObject("").Get / Set / Delete / Owner | 5 / 10 / 5 / 5 | 已实现 |
 | Call | 10 + 子树实际 Gas | 已实现 |
 | CreateObject / Object.Owner / Transfer / Destroy | 20 / 5 / 10 / 10 | 可选多对象已实现 |
 
@@ -75,7 +74,8 @@ Call(address, function string, args ...any) ([]byte, error)
 
 1. Runner 将解析后的 `CallContext` 写入**最小环境变量**（不继承完整 `os.Environ()`）：
    - `PATH`（便于启动子进程）
-   - `VM_BLOCK_HEIGHT` / `VM_BLOCK_TIME` / `VM_SENDER` / `VM_CONTRACT_ADDRESS`（仅在已设置时注入）
+   - `VM_BLOCK_HEIGHT` / `VM_BLOCK_TIME` / `VM_SENDER`（仅在已设置时注入）
+   - `VM_CONTRACT_ADDRESS` 取自执行帧，根帧使用请求目标地址，子帧使用被调用合约地址。Host 和 CallContext 均不提供地址覆盖入口。
    - `VM_GAS_LIMIT`
 2. 合约通过 `contractapi` 读取上下文并 `Log` 事件
 3. entry 在 JSON 响应中附带 `events`

@@ -42,7 +42,7 @@ func TestErrorAliasNormalizedAsStatus(t *testing.T) {
 }
 
 func TestSDKObjectInInternalHelperSignature(t *testing.T) {
-	_, e := ExtractCallableABI([]byte(`package main;import api "github.com/lengzhao/vm/contractapi";func object()api.Object{return api.DefaultObject()};func F()int64{return 1}`))
+	_, e := ExtractCallableABI([]byte(`package main;import api "github.com/lengzhao/vm/contractapi";func object()api.Object{return api.OpenObject("")};func F()int64{return 1}`))
 	if e != nil {
 		t.Fatal(e)
 	}

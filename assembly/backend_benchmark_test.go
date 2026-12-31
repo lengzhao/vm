@@ -26,7 +26,7 @@ func Loop(n int64) int64 {
 	}
 	return v
 }
-func Write(v string) error       { return contractapi.DefaultObject().Set("value", []byte(v)) }
+func Write(v string) error       { return contractapi.OpenObject("").Set("value", []byte(v)) }
 func Child(address string) error { _, err := contractapi.Call(address, "Write", "value"); return err }
 `
 

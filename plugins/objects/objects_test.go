@@ -52,6 +52,10 @@ func TestOwnershipLifecycleAndIsolation(t *testing.T) {
 	if r := apply("a", "alice", capobjects.ObjectCommand{ID: "x", Op: "owner"}, false); r.Owner != "bob" {
 		t.Fatal(r)
 	}
+	apply("a", "bob", capobjects.ObjectCommand{ID: "x", Op: "transfer", Owner: "a"}, false)
+	apply("a", "charlie", capobjects.ObjectCommand{ID: "x", Op: "set", Key: "k"}, false)
+	apply("a", "charlie", capobjects.ObjectCommand{ID: "x", Op: "transfer", Owner: "bob"}, false)
+	apply("a", "charlie", capobjects.ObjectCommand{ID: "x", Op: "destroy"}, true)
 	apply("a", "bob", capobjects.ObjectCommand{ID: "x", Op: "destroy"}, false)
 	apply("a", "bob", capobjects.ObjectCommand{ID: "x", Op: "create"}, true)
 	apply("a", "bob", capobjects.ObjectCommand{ID: "x", Op: "owner"}, true)
@@ -92,7 +96,7 @@ func TestObjectConflictRollbackAndDefaultNamespace(t *testing.T) {
 		t.Fatal(e)
 	}
 	for _, w := range tx.WriteSet() {
-		if e := defaultobject.Bind(tx, "a").Set(ctx, w.Key.Key, []byte("overwrite")); e == nil {
+		if _, e := defaultobject.Bind(tx, "a", nil).Apply(ctx, capobjects.ObjectCommand{Op: "set", Key: w.Key.Key, Value: []byte("overwrite")}); e == nil {
 			t.Fatal("default object reached reserved key")
 		}
 	}
@@ -212,4 +216,67 @@ func TestObjectLimitsCloseAndCorruption(t *testing.T) {
 			t.Fatal("anonymous creator")
 		}
 	})
+}
+
+func TestFrameSessionExistsFailure(t *testing.T) {
+	ctx := context.Background()
+	tx, _ := state.NewMemory().Begin(ctx)
+	defer tx.Rollback()
+	scope := capobjects.ObjectScope{Contract: "a", Sender: "alice"}
+	svc := NewService(OwnerPolicy{})
+	named := svc.Bind(tx, scope)
+	frame := defaultobject.Bind(tx, scope.Contract, named)
+	check := capobjects.ObjectCommand{ID: "x", Op: "exists"}
+	if r, err := frame.Apply(ctx, check); err != nil || r.Exists {
+		t.Fatal(r, err)
+	}
+	if _, err := frame.Apply(ctx, capobjects.ObjectCommand{ID: "x", Op: "create"}); err != nil {
+		t.Fatal(err)
+	}
+	if r, err := frame.Apply(ctx, check); err != nil || !r.Exists {
+		t.Fatal(r, err)
+	}
+	frame.Close()
+	if err := tx.Set(ctx, capstate.StateKey{Contract: "a", Key: keyPrefix + "x"}, []byte("malformed")); err != nil {
+		t.Fatal(err)
+	}
+	frame = defaultobject.Bind(tx, scope.Contract, svc.Bind(tx, scope))
+	defer frame.Close()
+	if _, err := frame.Apply(ctx, check); err == nil || frame.Err() == nil {
+		t.Fatal("invalid record treated as missing")
+	}
+	if _, err := frame.Apply(ctx, capobjects.ObjectCommand{Op: "exists"}); err == nil {
+		t.Fatal("error not latched across object types")
+	}
+}
+
+func TestFrameCloseRevokesEachObjectPath(t *testing.T) {
+	for _, path := range []string{"default", "named", "underlying"} {
+		t.Run(path, func(t *testing.T) {
+			ctx := context.Background()
+			tx, _ := state.NewMemory().Begin(ctx)
+			defer tx.Rollback()
+			scope := capobjects.ObjectScope{Contract: "a", Sender: "alice"}
+			named := NewService(OwnerPolicy{}).Bind(tx, scope)
+			frame := defaultobject.Bind(tx, scope.Contract, named)
+			target := frame
+			cmd := capobjects.ObjectCommand{Op: "exists"}
+			if path != "default" {
+				cmd.ID = "x"
+			}
+			if path == "underlying" {
+				target = named
+			}
+			if _, err := target.Apply(ctx, cmd); err != nil {
+				t.Fatal(err)
+			}
+			frame.Close()
+			if target.Err() != nil {
+				t.Fatal("unexpected error before first post-close operation", target.Err())
+			}
+			if _, err := target.Apply(ctx, cmd); err == nil {
+				t.Fatal("closed session accepted operation")
+			}
+		})
+	}
 }

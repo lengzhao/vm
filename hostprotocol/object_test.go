@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	capobjects "github.com/lengzhao/vm/cap/objects"
 	"io"
 	"testing"
 
@@ -17,26 +18,26 @@ type objectProbe struct {
 	err   error
 }
 
-func (p *objectProbe) Get(context.Context, string) ([]byte, bool, error) {
+func (p *objectProbe) Close()     {}
+func (p *objectProbe) Err() error { return p.err }
+func (p *objectProbe) Apply(context.Context, capobjects.ObjectCommand) (capobjects.ObjectReply, error) {
 	p.calls++
-	return p.value, true, p.err
+	return capobjects.ObjectReply{Value: p.value, Exists: true}, p.err
 }
-func (p *objectProbe) Set(context.Context, string, []byte) error { p.calls++; return p.err }
-func (p *objectProbe) Delete(context.Context, string) error      { p.calls++; return p.err }
 func TestObjectRPCBudgetsAndBackendFailure(t *testing.T) {
 	for _, mode := range []string{"calls", "reply-bytes", "backend", "unavailable", "gas-limit"} {
 		t.Run(mode, func(t *testing.T) {
 			probe := &objectProbe{}
 			sentinel := errors.New("backend down")
-			output := &objectOutput{boundedOutput: boundedOutput{limit: 1 << 20, cancel: func() {}}, ctx: context.Background(), reply: io.Discard, store: probe, gasFloor: 10}
+			output := &objectOutput{boundedOutput: boundedOutput{limit: 1 << 20, cancel: func() {}}, ctx: context.Background(), reply: io.Discard, gasFloor: 10}
 			if mode == "reply-bytes" {
 				probe.value = make([]byte, 64<<10)
 			}
 			if mode == "backend" {
 				probe.err = sentinel
 			}
-			if mode == "unavailable" {
-				output.store = nil
+			if mode != "unavailable" {
+				output.ctx = capobjects.WithObjects(output.ctx, probe)
 			}
 			if mode == "gas-limit" {
 				output.gasLimit = 14

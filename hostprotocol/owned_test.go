@@ -10,6 +10,7 @@ import (
 	caphost "github.com/lengzhao/vm/cap/host"
 	capobjects "github.com/lengzhao/vm/cap/objects"
 	capprotocol "github.com/lengzhao/vm/cap/protocol"
+	"github.com/lengzhao/vm/defaultobject"
 	"github.com/lengzhao/vm/plugins/objects"
 	"github.com/lengzhao/vm/plugins/state"
 )
@@ -20,7 +21,9 @@ func TestOwnedHostBudgetsAndFailureClassification(t *testing.T) {
 		gas                 uint64
 		code                capprotocol.ErrorCode
 	}{
+		{"exists-undercharge", "exists", "x", "", 14, capprotocol.CodeInvalidResponse},
 		{"undercharge", "create", "x", "", 29, capprotocol.CodeInvalidResponse},
+		{"default-owner", "get", "", `,"owner":"alice"`, 15, capprotocol.CodeInvalidResponse},
 		{"no-id", "create", "", "", 30, capprotocol.CodeInvalidResponse},
 		{"no-service", "create", "x", "", 30, caphost.CodeStateFailure},
 		{"owner-spoof", "create", "x", `,"owner":"mallory"`, 30, capobjects.CodeObjectFailure},
@@ -34,7 +37,9 @@ func TestOwnedHostBudgetsAndFailureClassification(t *testing.T) {
 			s := svc.Bind(tx, capobjects.ObjectScope{Contract: "a", Sender: "alice"})
 			s.Apply(ctx, capobjects.ObjectCommand{ID: "x", Op: "create"})
 			if tc.name != "no-service" {
-				ctx = capobjects.WithObjects(ctx, svc.Bind(tx, capobjects.ObjectScope{Contract: "a", Sender: "bob"}))
+				frame := defaultobject.Bind(tx, "a", svc.Bind(tx, capobjects.ObjectScope{Contract: "a", Sender: "bob"}))
+				defer frame.Close()
+				ctx = capobjects.WithObjects(ctx, frame)
 			}
 			o := &objectOutput{boundedOutput: boundedOutput{limit: 1 << 20, cancel: func() {}}, ctx: ctx, reply: io.Discard, gasFloor: 10}
 			line := fmt.Sprintf(`{"version":4,"type":"object","op":%q,"id":%q,"gas":%d%s}`+"\n", tc.op, tc.id, tc.gas, tc.extra)

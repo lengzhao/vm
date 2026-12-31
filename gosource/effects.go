@@ -49,7 +49,7 @@ func (i *effectImporter) Import(path string) (*types.Package, error) {
 }
 
 var sdkEffects = map[string]string{
-	"BlockHeight": "", "BlockTime": "", "Sender": "", "ContractAddress": "", "DefaultObject": "", "OpenObject": "", "Object.Get": "", "Object.Owner": "", "GetAs": "", "Encode": "", "Decode": "",
+	"BlockHeight": "", "BlockTime": "", "Sender": "", "ContractAddress": "", "OpenObject": "", "Object.Get": "", "Object.Owner": "", "Object.ID": "", "Object.Exists": "", "GetAs": "", "Encode": "", "Decode": "",
 	"Log": "event", "Call": "writable call", "CallAs": "writable call", "CreateObject": "create", "Object.Set": "write", "SetAs": "write", "Object.Delete": "delete", "Object.Transfer": "asset transfer", "Object.Destroy": "destroy",
 }
 

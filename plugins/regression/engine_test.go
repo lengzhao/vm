@@ -541,10 +541,9 @@ type InfoResult struct {
 	}
 
 	host := &MemoryHost{
-		Height:   0, // 零值也应注入
-		Time:     1700000001,
-		From:     "alice",
-		Contract: Address(address),
+		Height: 0, // 零值也应注入
+		Time:   1700000001,
+		From:   "alice",
 	}
 	result, err := engine.Execute(context.Background(), capexecution.ExecutionRequest{Address: address, Function: "Info", CallContext: &CallContext{Host: host}})
 	if err != nil {
@@ -603,10 +602,9 @@ type InfoResult struct {
 	}
 
 	host := &MemoryHost{
-		Height:   42,
-		Time:     1700000001,
-		From:     "alice",
-		Contract: Address(address),
+		Height: 42,
+		Time:   1700000001,
+		From:   "alice",
 	}
 	dry, err := engine.EstimateGas(context.Background(), address, "Info", &EstimateOptions{
 		DryRun:  true,

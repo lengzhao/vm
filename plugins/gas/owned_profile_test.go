@@ -12,6 +12,7 @@ func TestOwnedObjectStaticCosts(t *testing.T) {
 		cost            uint64
 	}{
 		{"create", `_,e:=api.CreateObject(id);return e`, "CreateObject", protocol.GasObjectCreate},
+		{"exists", `_,e:=api.OpenObject(id).Exists();return e`, "Object.Exists", protocol.GasObjectGet},
 		{"owner", `_,e:=api.OpenObject(id).Owner();return e`, "Object.Owner", protocol.GasObjectGet},
 		{"transfer", `return api.OpenObject(id).Transfer("bob")`, "Object.Transfer", protocol.GasObjectTransfer},
 		{"destroy", `return api.OpenObject(id).Destroy()`, "Object.Destroy", protocol.GasObjectDestroy},

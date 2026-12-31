@@ -1,6 +1,7 @@
 package regression
 
 import (
+	"github.com/lengzhao/vm/callcontext"
 	capdeployment "github.com/lengzhao/vm/cap/deployment"
 
 	"context"
@@ -19,14 +20,22 @@ import (
 	"github.com/lengzhao/vm/contractapi"
 )
 
-func Put(v string) error { return contractapi.DefaultObject().Set("value", []byte(v)) }
+func DefaultOwner() (string, error) {
+	o := contractapi.OpenObject("")
+	ok, err := o.Exists()
+	if err != nil || !ok || o.ID() != "" { return "", errors.New("missing default object") }
+	owner, err := o.Owner()
+	if owner != contractapi.ContractAddress() { return "", errors.New("inconsistent identity") }
+	return owner, err
+}
+func Put(v string) error { return contractapi.OpenObject("").Set("value", []byte(v)) }
 func Read() (ReadResult, error) {
-	v, ok, err := contractapi.DefaultObject().Get("value")
+	v, ok, err := contractapi.OpenObject("").Get("value")
 	return ReadResult{string(v), ok}, err
 }
-func Remove() error { return contractapi.DefaultObject().Delete("value") }
+func Remove() error { return contractapi.OpenObject("").Delete("value") }
 func Change(v string) (string, error) {
-	o := contractapi.DefaultObject()
+	o := contractapi.OpenObject("")
 	if err := o.Set("value", []byte(v)); err != nil {
 		return "", err
 	}
@@ -74,6 +83,11 @@ func TestDefaultObjectEndToEndAndDryRun(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	ctx := callcontext.WithFrameAddress(context.Background(), "spoofed")
+	owner, err := e.Execute(ctx, capexecution.ExecutionRequest{Address: address, Function: "DefaultOwner"})
+	if err != nil || string(owner.Data) != encoded(t, string(address)) {
+		t.Fatalf("default owner=%v err=%v want %s", owner, err, address)
+	}
 	read := func(want string, exists bool) {
 		t.Helper()
 		data, err := e.Execute(context.Background(), capexecution.ExecutionRequest{Address: address, Function: "Read"})
@@ -85,7 +99,7 @@ func TestDefaultObjectEndToEndAndDryRun(t *testing.T) {
 		}
 	}
 	read("", false)
-	result, err := e.Execute(context.Background(), capexecution.ExecutionRequest{Address: address, Function: "Change", CallContext: &CallContext{ContractAddress: AddressPtr("spoofed")}, Args: []any{"stored"}})
+	result, err := e.Execute(context.Background(), capexecution.ExecutionRequest{Address: address, Function: "Change", Args: []any{"stored"}})
 	if err != nil || len(result.Events) != 1 || string(result.Data) !=
 		encoded(t, "stored") {
 		t.Fatalf("result=%+v err=%v", result, err)
@@ -159,7 +173,7 @@ func TestObjectIsolationAndCancellation(t *testing.T) {
 func TestObjectDeterministicReplay(t *testing.T) {
 	const source = `package main
  import "github.com/lengzhao/vm/contractapi"
- func Change(v string)(string,error){o:=contractapi.DefaultObject();if err:=o.Set("x",[]byte(v));err!=nil{return "",err};b,_,err:=o.Get("x");contractapi.Log("Changed","value",string(b));return string(b),err}`
+ func Change(v string)(string,error){o:=contractapi.OpenObject("");if err:=o.Set("x",[]byte(v));err!=nil{return "",err};b,_,err:=o.Get("x");contractapi.Log("Changed","value",string(b));return string(b),err}`
 	var reference *ExecuteResult
 	for i := 0; i < 2; i++ {
 		e := testEngine(t, VMConfig{ContractStorageDir: t.TempDir(), RequireDeterminism: true, EnableGasMetering: true, MaxGasLimit: 1000})

@@ -10,7 +10,7 @@ plugins:
         use: objects/owner
     batch:
         config:
-            executionID: strict-docker-objects-owner-gas1m-v2
+            executionID: strict-docker-objects-owner-gas1m-v3
             maxBatch: 1024
             workers: 4
         deps:

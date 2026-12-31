@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"github.com/lengzhao/vm/cap/objects"
 	"strings"
 	"testing"
 
@@ -24,11 +25,11 @@ func TestExecutionStateCommitAndRollback(t *testing.T) {
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			d := &depsStub{run: func(ctx context.Context) (*caprunner.CallResult, error) {
-				object, ok := caphost.ObjectStoreFromContext(ctx)
+				object, ok := objects.ObjectsFromContext(ctx)
 				if !ok {
 					t.Fatal("runner lacks scoped object")
 				}
-				if err := object.Set(ctx, "field", []byte("value")); err != nil {
+				if _, err := object.Apply(ctx, objects.ObjectCommand{Op: "set", Key: "field", Value: []byte("value")}); err != nil {
 					t.Fatal(err)
 				}
 				result := &caprunner.CallResult{Data: []byte{1, 0, 0, 0, 0, 0, 0, 0}, Type: binary.Schema{Kind: "int64"}, Events: []caphost.Event{{Name: "written"}}, GasConsumed: 20}
@@ -46,7 +47,7 @@ func TestExecutionStateCommitAndRollback(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			req := capexecution.ExecutionRequest{Address: "real", Function: "F", CallContext: &caphost.CallContext{ContractAddress: caphost.AddressPtr("spoofed")}}
+			req := capexecution.ExecutionRequest{Address: "real", Function: "F"}
 			var result *capexecution.ExecuteResult
 			if mode == "dry_run" {
 				_, err = e.EstimateGas(ctx, "real", "F", &capexecution.EstimateOptions{DryRun: true})
@@ -131,12 +132,12 @@ func TestStateFailureAndGasRejectionRollback(t *testing.T) {
 				store.rollbackErr = sentinel
 			}
 			d := &depsStub{run: func(ctx context.Context) (*caprunner.CallResult, error) {
-				o, _ := caphost.ObjectStoreFromContext(ctx)
-				if err := o.Set(ctx, "x", []byte("pending")); err != nil {
+				o, _ := objects.ObjectsFromContext(ctx)
+				if _, err := o.Apply(ctx, objects.ObjectCommand{Op: "set", Key: "x", Value: []byte("pending")}); err != nil {
 					t.Fatal(err)
 				}
 				if mode == "ignored-object-error" {
-					_ = o.Set(ctx, strings.Repeat("x", caphost.MaxObjectKeyBytes+1), nil)
+					_, _ = o.Apply(ctx, objects.ObjectCommand{Op: "set", Key: strings.Repeat("x", caphost.MaxObjectKeyBytes+1)})
 				}
 				if mode == "panic" {
 					panic("custom runner panic")

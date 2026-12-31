@@ -24,6 +24,7 @@ var gasAPITable = map[string]uint64{
 	"Object.Set":      capprotocol.GasObjectSet,
 	"Object.Delete":   capprotocol.GasObjectDelete,
 	"CreateObject":    capprotocol.GasObjectCreate,
+	"Object.Exists":   capprotocol.GasObjectGet,
 	"Object.Owner":    capprotocol.GasObjectGet,
 	"Object.Transfer": capprotocol.GasObjectTransfer,
 	"Object.Destroy":  capprotocol.GasObjectDestroy,

@@ -66,17 +66,17 @@ import (
 func Add(a, b int64) int64 { return a + b }
 func Write(v string) error {
 	contractapi.Log("write", map[string]interface{}{"v": v})
-	return contractapi.DefaultObject().Set("value", []byte(v))
+	return contractapi.OpenObject("").Set("value", []byte(v))
 }
-func Read() string { v, _, _ := contractapi.DefaultObject().Get("value"); return string(v) }
+func Read() string { v, _, _ := contractapi.OpenObject("").Get("value"); return string(v) }
 func OOGWrite() int64 {
-	contractapi.DefaultObject().Set("value", []byte("oog"))
+	contractapi.OpenObject("").Set("value", []byte("oog"))
 	for i := 0; i < 100; i++ {
 	}
 	return 1
 }
 func FailedWrite() error {
-	contractapi.DefaultObject().Set("value", []byte("bad"))
+	contractapi.OpenObject("").Set("value", []byte("bad"))
 	return os.ErrPermission
 }
 func Child(a string) error        { _, err := contractapi.Call(a, "Write", "child"); return err }

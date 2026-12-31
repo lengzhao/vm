@@ -10,12 +10,10 @@ type Resolved struct {
 	BlockHeight    uint64
 	BlockTime      uint64
 	Sender         caphost.Address
-	Contract       caphost.Address
 	GasLimit       uint64
 	BlockHeightSet bool
 	BlockTimeSet   bool
 	SenderSet      bool
-	ContractSet    bool
 	GasLimitSet    bool
 }
 
@@ -45,18 +43,22 @@ func Resolve(cc *caphost.CallContext) Resolved {
 		out.Sender = cc.Host.Sender()
 		out.SenderSet = true
 	}
-	if cc.ContractAddress != nil {
-		out.Contract = *cc.ContractAddress
-		out.ContractSet = true
-	} else if cc.Host != nil {
-		out.Contract = cc.Host.ContractAddress()
-		out.ContractSet = true
-	}
 	if cc.GasLimit != nil {
 		out.GasLimit = *cc.GasLimit
 		out.GasLimitSet = true
 	}
 	return out
+}
+
+type frameAddressKey struct{}
+
+// WithFrameAddress binds the execution target independently of caller inputs.
+func WithFrameAddress(ctx context.Context, address caphost.Address) context.Context {
+	return context.WithValue(ctx, frameAddressKey{}, address)
+}
+func FrameAddress(ctx context.Context) caphost.Address {
+	address, _ := ctx.Value(frameAddressKey{}).(caphost.Address)
+	return address
 }
 
 type gasLimitKey struct{}

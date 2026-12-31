@@ -10,20 +10,20 @@ import (
 )
 
 func readInt(key string) (int64, error) {
-	v, exists, err := contractapi.DefaultObject().Get(key)
+	v, exists, err := contractapi.OpenObject("").Get(key)
 	if err != nil || !exists {
 		return 0, err
 	}
 	return strconv.ParseInt(string(v), 10, 64)
 }
 func writeInt(key string, value int64) error {
-	return contractapi.DefaultObject().Set(key, []byte(strconv.FormatInt(value, 10)))
+	return contractapi.OpenObject("").Set(key, []byte(strconv.FormatInt(value, 10)))
 }
 func BalanceOf(owner string) (int64, error) { return readInt("balance:" + owner) }
 func TotalSupply() (int64, error)           { return readInt("supply") }
 
 func Init(supply int64) error {
-	_, exists, err := contractapi.DefaultObject().Get("issuer")
+	_, exists, err := contractapi.OpenObject("").Get("issuer")
 	if err != nil {
 		return err
 	}
@@ -34,7 +34,7 @@ func Init(supply int64) error {
 	if sender == "" || supply <= 0 {
 		return errors.New("sender and positive supply required")
 	}
-	if err := contractapi.DefaultObject().Set("issuer", []byte(sender)); err != nil {
+	if err := contractapi.OpenObject("").Set("issuer", []byte(sender)); err != nil {
 		return err
 	}
 	if err := writeInt("supply", supply); err != nil {
@@ -44,7 +44,7 @@ func Init(supply int64) error {
 }
 
 func Mint(to string, amount int64) error {
-	issuer, exists, err := contractapi.DefaultObject().Get("issuer")
+	issuer, exists, err := contractapi.OpenObject("").Get("issuer")
 	if err != nil {
 		return err
 	}

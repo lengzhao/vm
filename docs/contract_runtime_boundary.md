@@ -1,6 +1,6 @@
 # 合约 SDK 与运行时控制边界
 
-`contractapi` 只公开业务 API：BlockHeight、BlockTime、Sender、ContractAddress、Log、DefaultObject、CreateObject、OpenObject、Call 和 Object 的 Get/Set/Delete/Owner/Transfer/Destroy。SDK 中没有计费初始化/重置、事件清空、通信绑定、协议结构、Gas panic 类型或嵌入源码变量。
+`contractapi` 只公开业务 API：BlockHeight、BlockTime、Sender、ContractAddress、Log、CreateObject、OpenObject、Call 和 Object 的 ID/Exists/Get/Set/Delete/Owner/Transfer/Destroy。SDK 中没有计费初始化/重置、事件清空、通信绑定、协议结构、Gas panic 类型或嵌入源码变量。
 
 ## 控制面
 

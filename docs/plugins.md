@@ -49,6 +49,8 @@ policy/artifact 校验代码完整性、策略与保证；deployment/validator �
 
 执行内核只使用 ReadWriter，executor 和 batch 管理提交与回滚。静态估算与恢复调度消费 ContractResolver，存储 Get 只读原始绑定。执行预算沿调用链传递，内层只能缩短期限。
 
+每个调用帧由 execution/default 绑定实际地址。Runner 用 `callcontext.FrameAddress(ctx)` 读取地址，通过 `capobjects.ObjectsFromContext(ctx)` 取得统一对象会话。空 ID 在帧内访问默认字段，非空 ID 交给可选的 objects/transactional 会话。两者共享事务、只读限制和错误锁存，退出时由执行内核关闭。自定义授权器需支持只读命令 `exists`，对象从未创建时 owner 为空。
+
 ## 独立预设和多能力装配
 
 CompilerConfig 生成编译图，ExecutionConfig 生成执行图，DefaultConfig 组合二者并加入部署、估算和最小 App。宿主显式导入插件。
