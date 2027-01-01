@@ -14,20 +14,28 @@ import (
 
 // 已知 API 名称 → 单次调用 Gas（与 contractapi 常量一致）。
 var gasAPITable = map[string]uint64{
-	"BlockHeight":     capprotocol.GasBlockHeight,
-	"BlockTime":       capprotocol.GasBlockTime,
-	"Sender":          capprotocol.GasSender,
-	"ContractAddress": capprotocol.GasContractAddr,
-	"Log":             capprotocol.GasLog,
-	"Call":            capprotocol.GasCrossCall,
-	"Object.Get":      capprotocol.GasObjectGet,
-	"Object.Set":      capprotocol.GasObjectSet,
-	"Object.Delete":   capprotocol.GasObjectDelete,
-	"CreateObject":    capprotocol.GasObjectCreate,
-	"Object.Exists":   capprotocol.GasObjectGet,
-	"Object.Owner":    capprotocol.GasObjectGet,
-	"Object.Transfer": capprotocol.GasObjectTransfer,
-	"Object.Destroy":  capprotocol.GasObjectDestroy,
+	"BlockHeight":         capprotocol.GasBlockHeight,
+	"BlockTime":           capprotocol.GasBlockTime,
+	"Sender":              capprotocol.GasSender,
+	"ContractAddress":     capprotocol.GasContractAddr,
+	"Log":                 capprotocol.GasLog,
+	"Call":                capprotocol.GasCrossCall,
+	"BalanceOf":           capprotocol.GasCrossCall,
+	"Transfer":            capprotocol.GasCrossCall,
+	"Collect":             capprotocol.GasCrossCall,
+	"Object.Balance":      capprotocol.GasObjectBalance,
+	"Object.Deposit":      capprotocol.GasObjectFunds,
+	"Object.Withdraw":     capprotocol.GasObjectFunds,
+	"Object.ExpireHeight": capprotocol.GasObjectGet,
+	"Object.Renew":        capprotocol.GasObjectSet,
+	"Object.Get":          capprotocol.GasObjectGet,
+	"Object.Set":          capprotocol.GasObjectSet,
+	"Object.Delete":       capprotocol.GasObjectDelete,
+	"CreateObject":        capprotocol.GasObjectCreate,
+	"Object.Exists":       capprotocol.GasObjectGet,
+	"Object.Owner":        capprotocol.GasObjectGet,
+	"Object.Transfer":     capprotocol.GasObjectTransfer,
+	"Object.Destroy":      capprotocol.GasObjectDestroy,
 }
 
 // BuildGasProfile 在注入前对原始合约源码做 AST 扫描，生成 capgas.GasProfile。
@@ -172,6 +180,10 @@ func collectDirectCall(
 		if apiPkg == "" {
 			return
 		}
+		if pkg, ok := fun.X.(*ast.Ident); ok && pkg.Obj == nil && pkg.Name == apiPkg {
+			apiCalls[fun.Sel.Name]++
+			return
+		}
 		// Without full type information, charge matching method names whenever
 		// contractapi is imported. This may overcount unrelated methods; indirect
 		// function-value calls remain outside this heuristic profile.
@@ -179,11 +191,7 @@ func collectDirectCall(
 			apiCalls["Object."+fun.Sel.Name]++
 			return
 		}
-		pkgIdent, ok := fun.X.(*ast.Ident)
-		if !ok || pkgIdent.Obj != nil || pkgIdent.Name != apiPkg {
-			return
-		}
-		apiCalls[fun.Sel.Name]++
+
 	}
 }
 

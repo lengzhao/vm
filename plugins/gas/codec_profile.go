@@ -99,7 +99,7 @@ func usesDynamicCodec(node ast.Node, apiPkg string) bool {
 			return true
 		}
 		switch s.Sel.Name {
-		case "Encode", "Decode", "GetAs", "SetAs", "CallAs", "Call":
+		case "Encode", "Decode", "GetAs", "SetAs", "CallAs", "Call", "BalanceOf", "Transfer", "Collect":
 			found = true
 		}
 		return true

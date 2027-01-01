@@ -15,6 +15,9 @@ const CodeObjectFailure capprotocol.ErrorCode = "OBJECT_FAILURE"
 type ObjectScope struct{ Contract, Sender caphost.Address }
 
 type ObjectCommand struct {
+	Amount string
+	To     caphost.Address
+	Blocks uint64
 	// ChargeExtra is scoped to Apply. Do not retain it or invoke it asynchronously.
 	ChargeExtra func(uint64) error
 	ID, Op, Key string
@@ -23,9 +26,11 @@ type ObjectCommand struct {
 }
 
 type ObjectReply struct {
-	Exists bool
-	Value  []byte
-	Owner  caphost.Address
+	Balance string
+	Expiry  uint64
+	Exists  bool
+	Value   []byte
+	Owner   caphost.Address
 }
 
 // ObjectAuthorizer supplies one coherent access policy. Implementations are trusted.

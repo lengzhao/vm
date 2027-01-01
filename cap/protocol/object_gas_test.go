@@ -23,3 +23,19 @@ func TestObjectGasBoundaries(t *testing.T) {
 		t.Fatal("destroy pricing")
 	}
 }
+
+func TestNamedAssetProtocol(t *testing.T) {
+	for _, r := range []ObjectRequest{
+		{Op: "deposit", Amount: "1"}, {Op: "deposit", ID: "a", Amount: "01"},
+		{Op: "withdraw", ID: "a", Amount: "2"}, {Op: "withdraw", ID: "a", To: "b", Amount: "-2"},
+		{Op: "balance", ID: "a", Key: "balance"}, {Op: "renew", ID: "a"},
+		{Op: "get", ID: "a", Blocks: 1}, {Op: "expiry", ID: "a", Owner: "alice"},
+	} {
+		if r.ValidExtension() {
+			t.Fatalf("unexpected acceptance: %+v", r)
+		}
+	}
+	if ValidObjectResult("balance", "", 0) || ValidObjectResult("expiry", "", 0) || ValidObjectResult("get", "2", 0) {
+		t.Fatal("invalid extension result accepted")
+	}
+}

@@ -32,7 +32,7 @@ func (o Object) Delete(key string) error              { return o.object.Delete(k
 // ID returns the handle ID without a host call.
 func (o Object) ID() string { return o.object.ID() }
 
-// Exists reports whether the object is live. Destroyed IDs cannot be reused.
+// Exists reports whether the object is live. The host determines ID reuse.
 func (o Object) Exists() (bool, error)       { return o.object.Exists() }
 func (o Object) Owner() (string, error)      { return o.object.Owner() }
 func (o Object) Transfer(owner string) error { return o.object.Transfer(owner) }
@@ -50,3 +50,17 @@ func SetAs[T any](object Object, key string, value T) error {
 func CallAs[T any](address, function string, args ...any) (T, error) {
 	return contractruntime.CallAs[T](address, function, args...)
 }
+
+// Account operations use the host's asset service. Amounts are decimal strings.
+func BalanceOf(address string) (string, error) { return CallAs[string]("asset", "BalanceOf", address) }
+func Transfer(to, amount string) (string, error) {
+	return CallAs[string]("asset", "Transfer", to, amount)
+}
+func Collect(amount string) (string, error) { return CallAs[string]("asset", "Collect", amount) }
+
+// Named object funds and leases require support from the bound ObjectService.
+func (o Object) Balance() (string, error)         { return o.object.Balance() }
+func (o Object) Deposit(amount string) error      { return o.object.Deposit(amount) }
+func (o Object) Withdraw(to, amount string) error { return o.object.Withdraw(to, amount) }
+func (o Object) ExpireHeight() (uint64, error)    { return o.object.ExpireHeight() }
+func (o Object) Renew(blocks uint64) error        { return o.object.Renew(blocks) }

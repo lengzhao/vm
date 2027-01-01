@@ -27,3 +27,11 @@ func Decode[T any](data []byte) (T, error)                           { panic("st
 func GetAs[T any](object Object, key string) (T, bool, error)        { panic("stub") }
 func SetAs[T any](object Object, key string, value T) error          { panic("stub") }
 func CallAs[T any](address, function string, args ...any) (T, error) { panic("stub") }
+func BalanceOf(address string) (string, error)
+func Transfer(to, amount string) (string, error)
+func Collect(amount string) (string, error)
+func (o Object) Balance() (string, error)
+func (o Object) Deposit(amount string) error
+func (o Object) Withdraw(to, amount string) error
+func (o Object) ExpireHeight() (uint64, error)
+func (o Object) Renew(blocks uint64) error

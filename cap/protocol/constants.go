@@ -16,6 +16,8 @@ const (
 	MaxObjectValueBytes        = 64 << 10
 	MaxObjectCalls             = 1024
 	MaxObjectReplyBytes        = 1 << 20
+	GasObjectBalance    uint64 = 100
+	GasObjectFunds      uint64 = 200
 	GasObjectCreate     uint64 = 20
 	GasObjectTransfer   uint64 = 10
 	GasObjectDestroy    uint64 = 10
@@ -43,7 +45,13 @@ func ObjectRequestGas(op, key string, value []byte) (uint64, bool) {
 		return GasObjectSet + k + 2*blocks(len(value), 256), true
 	case "delete":
 		return GasObjectDelete + k, true
-	case "owner", "exists":
+	case "balance":
+		return GasObjectBalance, true
+	case "deposit", "withdraw":
+		return GasObjectFunds, true
+	case "renew":
+		return GasObjectSet, true
+	case "expiry", "owner", "exists":
 		return GasObjectGet, true
 	case "create":
 		return GasObjectCreate, true

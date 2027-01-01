@@ -85,7 +85,7 @@ func (o *objectOutput) handle(line []byte) error {
 		return reject(capprotocol.CodeInvalidResponse, fmt.Errorf("invalid object request or resource limit"))
 	}
 	cost, known := capprotocol.ObjectRequestGas(req.Op, req.Key, req.Value)
-	if !known {
+	if !known || !req.ValidExtension() {
 		return reject(capprotocol.CodeInvalidResponse, fmt.Errorf("unknown object operation"))
 	}
 	if req.Op != "set" && len(req.Value) > 0 {
@@ -126,7 +126,7 @@ func (o *objectOutput) handle(line []byte) error {
 		extra += amount
 		return nil
 	}
-	r, err := objects.Apply(o.ctx, capobjects.ObjectCommand{ChargeExtra: charge, ID: req.ID, Op: req.Op, Key: req.Key, Value: req.Value, Owner: caphost.Address(req.Owner)})
+	r, err := objects.Apply(o.ctx, capobjects.ObjectCommand{Amount: req.Amount, To: caphost.Address(req.To), Blocks: req.Blocks, ChargeExtra: charge, ID: req.ID, Op: req.Op, Key: req.Key, Value: req.Value, Owner: caphost.Address(req.Owner)})
 	if gasErr != nil {
 		return reject(capprotocol.CodeGasLimitExceeded, gasErr)
 	}
@@ -138,7 +138,7 @@ func (o *objectOutput) handle(line []byte) error {
 		}
 		return reject(caphost.CodeStateFailure, err)
 	}
-	if len(value) > caphost.MaxObjectValueBytes || (!exists && len(value) > 0) {
+	if !capprotocol.ValidObjectResult(req.Op, r.Balance, r.Expiry) || len(value) > caphost.MaxObjectValueBytes || (!exists && len(value) > 0) {
 		return reject(caphost.CodeStateFailure, fmt.Errorf("invalid host object value"))
 	}
 	if err := interruption(o.ctx); err != nil {
@@ -150,7 +150,7 @@ func (o *objectOutput) handle(line []byte) error {
 		return reject(caphost.CodeStateFailure, fmt.Errorf("inconsistent object surcharge"))
 	}
 	ok = true
-	payload, err := json.Marshal(capprotocol.ObjectResponse{ExtraGas: &extra, Owner: string(owner), Version: capprotocol.ProtocolVersion, OK: &ok, Exists: &exists, Value: value})
+	payload, err := json.Marshal(capprotocol.ObjectResponse{Balance: r.Balance, Expiry: r.Expiry, ExtraGas: &extra, Owner: string(owner), Version: capprotocol.ProtocolVersion, OK: &ok, Exists: &exists, Value: value})
 	if err != nil {
 		return reject(caphost.CodeStateFailure, err)
 	}

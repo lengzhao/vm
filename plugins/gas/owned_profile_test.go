@@ -15,6 +15,11 @@ func TestOwnedObjectStaticCosts(t *testing.T) {
 		{"exists", `_,e:=api.OpenObject(id).Exists();return e`, "Object.Exists", protocol.GasObjectGet},
 		{"owner", `_,e:=api.OpenObject(id).Owner();return e`, "Object.Owner", protocol.GasObjectGet},
 		{"transfer", `return api.OpenObject(id).Transfer("bob")`, "Object.Transfer", protocol.GasObjectTransfer},
+		{"accountTransfer", `_,e:=api.Transfer(id,"1");return e`, "Transfer", protocol.GasCrossCall},
+		{"balance", `_,e:=api.OpenObject(id).Balance();return e`, "Object.Balance", protocol.GasObjectBalance},
+		{"deposit", `return api.OpenObject(id).Deposit("2")`, "Object.Deposit", protocol.GasObjectFunds},
+		{"withdraw", `return api.OpenObject(id).Withdraw("bob","2")`, "Object.Withdraw", protocol.GasObjectFunds},
+		{"renew", `return api.OpenObject(id).Renew(3)`, "Object.Renew", protocol.GasObjectSet},
 		{"destroy", `return api.OpenObject(id).Destroy()`, "Object.Destroy", protocol.GasObjectDestroy},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

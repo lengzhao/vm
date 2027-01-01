@@ -7,9 +7,9 @@ import (
 // These versions describe runtime semantics, independently of source policy IDs.
 const ArtifactManifestVersion = 1
 
-const ArtifactRuntimeVersion = "contract-runtime-v6-object-storage"
+const ArtifactRuntimeVersion = "contract-runtime-v7-object-assets"
 
-const ArtifactGasVersion = "go-gas-v6-object-storage"
+const ArtifactGasVersion = "go-gas-v7-object-assets"
 
 const CodeArtifactIntegrity capprotocol.ErrorCode = "ARTIFACT_INTEGRITY"
 

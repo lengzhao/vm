@@ -84,6 +84,34 @@ func (o Object) Destroy() error {
 	return e
 }
 func (o Object) call(op, key string, value []byte, owner string) (response protocol.ObjectResponse, err error) {
+	return o.request(protocol.ObjectRequest{Op: op, Key: key, Value: value, Owner: owner})
+}
+func (o Object) Balance() (string, error) {
+	r, e := o.request(protocol.ObjectRequest{Op: "balance"})
+	return r.Balance, e
+}
+func (o Object) Deposit(amount string) error {
+	_, e := o.request(protocol.ObjectRequest{Op: "deposit", Amount: amount})
+	return e
+}
+func (o Object) Withdraw(to, amount string) error {
+	_, e := o.request(protocol.ObjectRequest{Op: "withdraw", Amount: amount, To: to})
+	return e
+}
+func (o Object) ExpireHeight() (uint64, error) {
+	r, e := o.request(protocol.ObjectRequest{Op: "expiry"})
+	return r.Expiry, e
+}
+func (o Object) Renew(blocks uint64) error {
+	_, e := o.request(protocol.ObjectRequest{Op: "renew", Blocks: blocks})
+	return e
+}
+func (o Object) request(req protocol.ObjectRequest) (response protocol.ObjectResponse, err error) {
+	req.ID = o.id
+	if !req.ValidExtension() {
+		return response, fmt.Errorf("invalid named object request")
+	}
+	op, key, value, owner := req.Op, req.Key, req.Value, req.Owner
 	objectIO.Lock()
 	defer objectIO.Unlock()
 	if objectIO.callFailure != nil {
@@ -127,7 +155,8 @@ func (o Object) call(op, key string, value []byte, owner string) (response proto
 		return response, fmt.Errorf("object call limit exceeded")
 	}
 	gas := usedGas()
-	if err := json.NewEncoder(objectIO.writer).Encode(protocol.ObjectRequest{ID: o.id, Owner: owner, Version: protocol.ProtocolVersion, Type: "object", Op: op, Key: key, Value: value, Gas: &gas}); err != nil {
+	req.Version, req.Type, req.Gas = protocol.ProtocolVersion, "object", &gas
+	if err := json.NewEncoder(objectIO.writer).Encode(req); err != nil {
 		return response, err
 	}
 	line, err := objectIO.reader.ReadBytes('\n')
@@ -152,7 +181,7 @@ func (o Object) call(op, key string, value []byte, owner string) (response proto
 	if !*response.OK {
 		return response, fmt.Errorf("object host failed: %s", response.Error)
 	}
-	if response.Error != "" || len(response.Value) > protocol.MaxObjectValueBytes || (!*response.Exists && len(response.Value) > 0) {
+	if !protocol.ValidObjectResult(op, response.Balance, response.Expiry) || response.Error != "" || len(response.Value) > protocol.MaxObjectValueBytes || (!*response.Exists && len(response.Value) > 0) {
 		return response, fmt.Errorf("invalid object response fields")
 	}
 	if response.ExtraGas == nil || !protocol.ValidObjectExtra(op, o.id, response.Value, *response.ExtraGas) {

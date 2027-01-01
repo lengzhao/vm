@@ -80,3 +80,11 @@ git diff --check
 - 自定义插件的 Start、Stop 方法改为 Prepare、Close。宿主继续调用 `Runtime.Stop(ctx)`，包装器不要再次关闭图中的依赖。
 - 源码工具迁入 gosource，ABI 数据迁入 cap/abi。Go 插桩、ABI 生成和入口生成由 frontend/go 负责。独立库 sandbox/docker、statefile 和 defaultobject 移到顶层。
 - 编译器内嵌的 runtime 源文件路径与内容已变化。升级前重建合约并核对产物清单、部署引用及链上配置，不要把新旧产物视作相同构建。
+
+### 账户与具名对象资产
+
+合约只需导入 `github.com/lengzhao/vm/contractapi`。账户操作 `BalanceOf(address)`、`Transfer(to, amount)`、`Collect(amount)` 返回 `(string, error)`，调用宿主提供的逻辑地址 `asset` 上的同名方法。宿主应保留该地址、认证直接调用者并执行收款授权。金额为最小单位的十进制字符串。
+
+具名 Object 的可选能力走当前帧的 ObjectSession，不经账户方法路由。命令 `balance` 返回 Balance，`expiry` 返回非零 Expiry，分别对应 `o.Balance()`、`o.ExpireHeight()`。写命令 `deposit` 使用 Amount，`withdraw` 使用 To 和 Amount，`renew` 使用正数 Blocks，对应 `o.Deposit(amount)`、`o.Withdraw(to, amount)`、`o.Renew(blocks)`。金额使用无前导零的正十进制整数，最多 256 位，余额可以为零。三个写方法只返回 error。默认对象不接受这些命令。
+
+宿主应在同一事务中完成授权、账本借贷、有效期检查和回滚。内置 objects/transactional 仅提供字段和所有权，没有资产或租期能力，拒绝这些扩展命令。只有实现这些命令的 ObjectService 才能提供相应能力。调用帧、租期和账户服务均不依赖全局状态。

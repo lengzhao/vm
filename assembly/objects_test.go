@@ -35,6 +35,9 @@ func Exists(id string) (bool, error) {
 	if o.ID() != id { return false, errors.New("wrong ID") }
 	return o.Exists()
 }
+//vm:view
+func Funds(id string)(string,error){return contractapi.OpenObject(id).Balance()}
+func Buy(id string)error{return contractapi.OpenObject(id).Deposit("10")}
 func Create(id string) error     { _, e := contractapi.CreateObject(id); return e }
 func Put(id, value string) error { return contractapi.OpenObject(id).Set("k", []byte(value)) }
 func Read(id string) (string, error) {
@@ -116,6 +119,10 @@ func TestOwnedObjectsRealExecutionRecoveryAndAuthorization(t *testing.T) {
 	check("", true)
 	check("temp", false)
 	run(req(a, "alice", "Create", "temp"), false)
+	check("temp", true)
+	// A storage-only object provider cannot authorize funds operations.
+	run(req(a, "alice", "Funds", "temp"), true)
+	run(req(a, "alice", "Buy", "temp"), true)
 	check("temp", true)
 	run(req(a, "alice", "Destroy", "temp"), false)
 	check("temp", false)

@@ -49,8 +49,8 @@ func (i *effectImporter) Import(path string) (*types.Package, error) {
 }
 
 var sdkEffects = map[string]string{
-	"BlockHeight": "", "BlockTime": "", "Sender": "", "ContractAddress": "", "OpenObject": "", "Object.Get": "", "Object.Owner": "", "Object.ID": "", "Object.Exists": "", "GetAs": "", "Encode": "", "Decode": "",
-	"Log": "event", "Call": "writable call", "CallAs": "writable call", "CreateObject": "create", "Object.Set": "write", "SetAs": "write", "Object.Delete": "delete", "Object.Transfer": "asset transfer", "Object.Destroy": "destroy",
+	"BlockHeight": "", "BlockTime": "", "Sender": "", "ContractAddress": "", "OpenObject": "", "BalanceOf": "", "Object.Balance": "", "Object.ExpireHeight": "", "Object.Get": "", "Object.Owner": "", "Object.ID": "", "Object.Exists": "", "GetAs": "", "Encode": "", "Decode": "",
+	"Log": "event", "Call": "writable call", "CallAs": "writable call", "CreateObject": "create", "Collect": "asset collection", "Transfer": "asset transfer", "Object.Deposit": "deposit", "Object.Withdraw": "withdraw", "Object.Renew": "renew", "Object.Set": "write", "SetAs": "write", "Object.Delete": "delete", "Object.Transfer": "asset transfer", "Object.Destroy": "destroy",
 }
 
 type effectNode struct {

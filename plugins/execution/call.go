@@ -299,7 +299,7 @@ type viewObjects struct {
 
 func (v viewObjects) Apply(ctx context.Context, c capobjects.ObjectCommand) (capobjects.ObjectReply, error) {
 	switch c.Op {
-	case "get", "owner", "exists":
+	case "get", "owner", "exists", "balance", "expiry":
 		return v.ObjectSession.Apply(ctx, c)
 	default:
 		return capobjects.ObjectReply{}, v.s.violation()

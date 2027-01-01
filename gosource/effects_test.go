@@ -50,6 +50,12 @@ func TestEffectSurface(t *testing.T) {
 
 func TestViewEffects(t *testing.T) {
 	for _, tc := range []struct{ name, body, helpers, want string }{
+		{"balances", `s.BalanceOf("a");o:=s.OpenObject("x");o.Balance();o.ExpireHeight()`, "", ""},
+		{"deposit", `s.OpenObject("x").Deposit("10")`, "", "Object.Deposit"},
+		{"withdraw", `s.OpenObject("x").Withdraw("a","1")`, "", "Object.Withdraw"},
+		{"renew", `s.OpenObject("x").Renew(1)`, "", "Object.Renew"},
+		{"collect", `s.Collect("10")`, "", "Collect"},
+		{"send", `s.Transfer("bob","1")`, "", "Transfer"},
 		{"direct", `s.Log("x")`, "", "Log (event)"},
 		{"indirect", "a()", `func a(){b()};func b(){s.OpenObject("").Set("k",nil)}`, "a@5:10 -> b@5:24 -> Object.Set"},
 		{"branch", `if false{s.OpenObject("").Delete("k")}`, "", "Object.Delete"},

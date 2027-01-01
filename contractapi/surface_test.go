@@ -10,8 +10,8 @@ import (
 )
 
 func TestSDKExportsOnlyBusinessAPI(t *testing.T) {
-	allowed := map[string]bool{"BlockHeight": true, "BlockTime": true, "Sender": true, "ContractAddress": true, "Log": true, "OpenObject": true, "CreateObject": true, "Call": true, "Object": true, "Encode": true, "Decode": true, "GetAs": true, "SetAs": true, "CallAs": true}
-	methods := map[string]bool{"Get": true, "Set": true, "Delete": true, "ID": true, "Exists": true, "Owner": true, "Transfer": true, "Destroy": true}
+	allowed := map[string]bool{"BalanceOf": true, "Collect": true, "Transfer": true, "BlockHeight": true, "BlockTime": true, "Sender": true, "ContractAddress": true, "Log": true, "OpenObject": true, "CreateObject": true, "Call": true, "Object": true, "Encode": true, "Decode": true, "GetAs": true, "SetAs": true, "CallAs": true}
+	methods := map[string]bool{"Balance": true, "Deposit": true, "Withdraw": true, "ExpireHeight": true, "Renew": true, "Get": true, "Set": true, "Delete": true, "ID": true, "Exists": true, "Owner": true, "Transfer": true, "Destroy": true}
 	files, err := filepath.Glob("*.go")
 	if err != nil {
 		t.Fatal(err)
